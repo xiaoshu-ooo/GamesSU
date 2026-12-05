@@ -727,7 +727,7 @@ private fun ModuleItem(
             }
         }
     ) {
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) {
+        Box(Modifier.fillMaxWidth()) {
             ModuleWallpaperBackground(module.id, Modifier.matchParentSize())
             val haptic = LocalHapticFeedback.current
         val textDecoration = if (!module.remove) null else TextDecoration.LineThrough

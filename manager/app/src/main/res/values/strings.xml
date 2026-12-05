@@ -230,7 +230,6 @@
     <string name="settings_selinux_hide_summary">Prevent applications from detecting SELinux modifications</string>
     <string name="settings_selinux_hide_reboot_required">Reboot to take effect</string>
     <string name="settings_selinux_hide_failed">Error: %d</string>
-    <string name="settings_selinux_hide_busy">SELinux hide setting change failed (-16): the kernel LSM hook conflicted or its target slot changed during patching. The operation was aborted to avoid overwriting another hook. Export the kernel log to identify the conflicting hook before proceeding.</string>
     <string name="settings_sulog">SU Log</string>
     <string name="settings_sulog_summary">Record root events into GamesSU SU log files</string>
     <string name="feature_status_unsupported_summary">Kernel does not support this feature</string>

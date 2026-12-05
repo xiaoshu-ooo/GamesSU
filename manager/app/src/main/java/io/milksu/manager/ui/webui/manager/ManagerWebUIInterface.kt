@@ -133,6 +133,20 @@ class ManagerWebUIInterface {
         } catch (e: Throwable) { "[]" }
     }
 
+    @JavascriptInterface
+    fun runScript(path: String, useRoot: Boolean, input: String?): String {
+        return try {
+            kotlinx.coroutines.runBlocking {
+                io.milksu.manager.ui.screen.filemanager.FileManagerUtils.execute(path, useRoot, input ?: "")
+                    .getOrNull()
+                    ?.let { "${it.output}\n(exit=${it.exitCode})" }
+                    ?: "[GamesSU] 执行失败"
+            }
+        } catch (e: Throwable) {
+            "[GamesSU] 执行异常: ${e.message}"
+        }
+    }
+
     private fun safeId(id: String) = id.replace(Regex("[^A-Za-z0-9_.-]"), "")
 
     @JavascriptInterface
@@ -172,7 +186,7 @@ class ManagerWebUIInterface {
     }.getOrDefault(false)
 
     @JavascriptInterface
-    fun termStart(root: Boolean): Boolean = runCatching { TerminalSession.start(root) }.getOrDefault(false)
+    fun termStart(root: Boolean): Boolean = runCatching { TerminalSession.start(root); true }.getOrDefault(false)
 
     @JavascriptInterface
     fun termRead(): String = runCatching { TerminalSession.read() }.getOrDefault("")
@@ -181,40 +195,19 @@ class ManagerWebUIInterface {
     fun termWrite(s: String): Boolean = runCatching { TerminalSession.write(s) }.getOrDefault(false)
 
     @JavascriptInterface
-    fun termAlive(): Boolean = runCatching { TerminalSession.alive() }.getOrDefault(false)
-
-    @JavascriptInterface
     fun termStop(): Boolean = runCatching { TerminalSession.stop(); true }.getOrDefault(false)
 
     @JavascriptInterface
-    fun termRunFile(path: String, useRoot: Boolean): Boolean =
-        runCatching { TerminalSession.startFile(path, useRoot) }.getOrDefault(false)
-
-    @JavascriptInterface
-    fun termRunCommand(command: String, useRoot: Boolean): Boolean =
-        runCatching { TerminalSession.startCommand(command, useRoot) }.getOrDefault(false)
-
-    /** Backwards-compatible bridge: start an interactive session instead of collecting EOF output. */
-    @JavascriptInterface
-    fun runScript(path: String, useRoot: Boolean, input: String?): String {
+    fun runViaTerminal(path: String, useRoot: Boolean): String {
         return try {
-            if (!TerminalSession.startFile(path, useRoot)) return "[GamesSU] 交互执行启动失败，请检查路径、权限或 Root 授权。"
-            // Do not auto-submit the legacy initial input: the child may not have reached
-            // its prompt yet, which can feed an answer back to the parent shell.
-            "[GamesSU] 交互执行已启动；请等脚本出现提示后再手动发送输入。"
-        } catch (e: Throwable) {
-            "[GamesSU] 执行异常: ${e.message}"
-        }
+            TerminalSession.start(useRoot)
+            Thread.sleep(250)
+            val q = "'" + path.replace("'", "'\\''") + "'"
+            TerminalSession.write("su -c " + q)
+            Thread.sleep(1500)
+            TerminalSession.read()
+        } catch (e: Throwable) { "[GamesSU] 执行异常: ${e.message}" }
     }
-
-    /** Backwards-compatible bridge used by older WebUI pages. */
-    @JavascriptInterface
-    fun runViaTerminal(path: String, useRoot: Boolean): String =
-        if (runCatching { TerminalSession.startFile(path, useRoot) }.getOrDefault(false)) {
-            "[GamesSU] 交互执行已启动；请在执行面板中输入后续选项。"
-        } else {
-            "[GamesSU] 交互执行启动失败，请检查路径、权限或 Root 授权。"
-        }
 
     @JavascriptInterface
     fun getGuardStatus(): String = GuardModule.status()

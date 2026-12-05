@@ -116,54 +116,8 @@ function exec(cmd){
   if(isDanger(cmd)){toast('⛔ 已拦截：疑似格机/毁机指令');return ''}
   try{return ksu.exec(cmd)||''}catch(e){return ''}
 }
-var execPollTimer=null;
-var execRunning=false;
 function openSheet(title,html){document.getElementById('sheetTitle').textContent=title;document.getElementById('sheetBody').innerHTML=html;document.getElementById('sheet').classList.add('show')}
-function stopInteractiveExecution(stopProcess){
-  if(execPollTimer){clearInterval(execPollTimer);execPollTimer=null}
-  if(stopProcess){try{ksu_manager.termStop()}catch(e){}}
-  execRunning=false;
-}
-function closeSheet(){
-  if(execRunning)stopInteractiveExecution(true);
-  document.getElementById('sheet').classList.remove('show');
-}
-function appendExecutionOutput(value){
-  var output=document.getElementById('execLiveOutput');if(!output)return;
-  output.textContent+=value;
-  if(output.textContent.length>400000)output.textContent=output.textContent.slice(-320000);
-  output.scrollTop=output.scrollHeight;
-}
-function pollInteractiveExecution(){
-  var value='';try{value=ksu_manager.termRead()}catch(e){}
-  if(value)appendExecutionOutput(value);
-  var alive=false;try{alive=ksu_manager.termAlive()}catch(e){}
-  if(!alive&&execPollTimer){clearInterval(execPollTimer);execPollTimer=null;execRunning=false;appendExecutionOutput('\n[Shell 已退出]\n')}
-}
-function sendExecutionInput(){
-  if(!execRunning)return;
-  var field=document.getElementById('execLiveInput');if(!field)return;
-  var value=field.value;
-  var ok=false;try{ok=ksu_manager.termWrite(value)}catch(e){}
-  if(ok){field.value='';field.focus()}else toast('输入失败：执行会话已结束');
-}
-function endInteractiveExecution(){
-  stopInteractiveExecution(true);
-  appendExecutionOutput('\n[已手动结束]\n');
-}
-function showInteractiveExecution(title){
-  stopInteractiveExecution(false);
-  openSheet(title,
-    '<div class="sub">交互会话已连接。脚本提示输入时，在下方输入编号或文字，再点发送；关闭面板会终止执行。</div>'+
-    '<pre id="execLiveOutput" style="min-height:180px;max-height:48vh;overflow:auto">正在启动…</pre>'+
-    '<input class="field" id="execLiveInput" placeholder="输入菜单编号 / 命令" autocomplete="off">'+
-    '<div class="row"><button class="btn primary" onclick="sendExecutionInput()">发送</button><button class="btn danger" onclick="endInteractiveExecution()">结束执行</button></div>');
-  execRunning=true;
-  execPollTimer=setInterval(pollInteractiveExecution,150);
-  setTimeout(pollInteractiveExecution,50);
-  var field=document.getElementById('execLiveInput');
-  if(field)field.addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();sendExecutionInput()}});
-}
+function closeSheet(){document.getElementById('sheet').classList.remove('show')}
 function join(p,n){return p==='/'?'/'+n:p+'/'+n}
 
 function setTab(name){
@@ -231,27 +185,31 @@ function isDangerousFile(p){
   if(/tail[\s\S]*?gzip\s+-c?d/.test(head)) return '自解压脚本';
   return '';
 }
-function startInteractiveFile(useRoot){
-  var path=window.__sel||'';
-  if(!path){toast('未选择文件');return}
-  var started=false;
-  try{started=ksu_manager.termRunFile(path,!!useRoot)}catch(e){toast('启动失败：'+e);return}
-  if(!started){toast('启动失败：请检查脚本权限、文件路径或 Root 授权');return}
-  showInteractiveExecution('执行 ('+(useRoot?'Root':'普通')+')：'+path);
-}
 function execFileRoot(useRoot){
   var d=isDangerousFile(window.__sel);
   if(d && !confirm('该文件疑似危险（'+d+'），仍要执行？'))return;
-  startInteractiveFile(useRoot);
+  openSheet('执行 ('+(useRoot?'Root':'普通')+')','<div class="sub">需要输入 1/2/3 时填在下面（可空）</div><input class="field" id="execInp" placeholder="输入"><div class="row"><button class="btn primary" onclick="doExecFile('+useRoot+')">执行</button></div>');
 }
-function doExecFile(useRoot){startInteractiveFile(useRoot)}
-function execFile(){execFileRoot(true)}
-function execShInput(){
+function doExecFile(useRoot){
+  var inp=(document.getElementById('execInp')||{}).value||'';
+  var out='';
+  try{out=ksu_manager.runViaTerminal(window.__sel,useRoot)}catch(e){out='[GamesSU] '+e}
+  openSheet('执行结果 ('+(useRoot?'Root':'普通')+')','<pre>'+esc(out||'(无输出)')+'</pre>');
+}
+function execFile(){
   var d=isDangerousFile(window.__sel);
-  if(d && !confirm('该文件疑似危险（'+d+'），仍要执行？'))return;
-  startInteractiveFile(true);
+  if(d && !confirm('该文件疑似危险（'+d+'），仍要执行？')){return;}
+  var bash=findBash();
+  var out=exec(bash+' '+q(window.__sel)+' 2>&1 </dev/null');
+  openSheet('执行结果 ('+bash+')','<pre>'+esc(out||'(无输出)')+'</pre>');
 }
-function doExecSh(){startInteractiveFile(true)}
+function execShInput(){openSheet('执行 sh（可输入）','<div class="sub">有些 sh 需要按 1/2/3 选择，先填输入再执行</div><input class="field" id="shInput" placeholder="例如 1"><button class="btn primary block" onclick="doExecSh()">执行</button><div class="row"><button class="btn" onclick="doExecSh(true)">不保存退出</button></div>');}
+function doExecSh(){
+  var inp=(document.getElementById('shInput')||{}).value||'';
+  var cmd=inp!==''?("printf '%s\\n' "+q(inp)+" | sh "+q(window.__sel)+" 2>&1"):("sh "+q(window.__sel)+" 2>&1");
+  var out=exec(cmd);
+  openSheet('执行结果 (输入: '+esc(inp||'无')+')','<pre>'+esc(out||'(无输出)')+'</pre>');
+}
 function renameItem(){openSheet('重命名','<input class="field" id="newname" value="'+esc(window.__sel.split('/').pop())+'"><button class="btn primary block" onclick="doRename()">确定</button>');}
 function doRename(){var p=window.__sel;var n=document.getElementById('newname').value.trim();if(!n)return;
   var dir=p.slice(0,p.lastIndexOf('/'))||'/';exec('mv '+q(p)+' '+q(join(dir,n)));closeSheet();refreshFiles();}

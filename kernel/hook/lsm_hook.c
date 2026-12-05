@@ -69,13 +69,8 @@ static int ksu_lsm_hook_patch_slot(void **slot, void *expected, void *value)
 
     ret = ksu_patch_text_checked(slot, &expected, &patched, sizeof(patched),
                                 KSU_PATCH_TEXT_FLUSH_DCACHE);
-    if (!ret) {
+    if (!ret)
         smp_wmb();
-    } else if (ret == -EBUSY) {
-        /* The slot changed after discovery. Report both values; never overwrite it. */
-        pr_err("lsm_hook: slot changed during patch: slot=%px expected=%px current=%px replacement=%px\n",
-               slot, expected, READ_ONCE(*slot), value);
-    }
 
     return ret;
 }
@@ -184,20 +179,7 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
     }
 
     scalls = (struct lsm_static_call *)scalls_addr;
-    /* Only inspect the static-call array for this LSM hook member.
-     * Scanning the whole table makes hooks registered for unrelated members
-     * (for example inode_permission/file_open) look like a conflicting
-     * setprocattr hook because security_hook_list stores callbacks in a union.
-     */
-    size_t first_call = hook->head_offset / sizeof(struct lsm_static_call);
-    if (hook->head_offset % sizeof(struct lsm_static_call) ||
-        first_call >= scalls_count || lsm_max_cnt > scalls_count - first_call) {
-        pr_err("lsm_hook: invalid member range: head=%s offset=%zu count=%zu max=%u\n",
-               hook->head_name ?: "unknown", hook->head_offset, scalls_count, lsm_max_cnt);
-        ret = -EINVAL;
-        goto out_unlock;
-    }
-    for (i = first_call; i < first_call + lsm_max_cnt; i++) {
+    for (i = 0; i < scalls_count; i++) {
         struct lsm_static_call *scall = &scalls[i];
         void **slot;
         void *current_origin;
@@ -212,10 +194,6 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         int j;
         for (j = 0; j < ksu_lsm_hook_count; j++) {
             if (ksu_lsm_hook_entries[j].hook->replacement == current_origin) {
-                pr_err("lsm_hook: refusing unsafe hook chain: requested=%s owner=%s target=%s\n",
-                       hook->head_name ?: "unknown",
-                       ksu_lsm_hook_entries[j].hook->head_name ?: "unknown",
-                       hook->target_name ?: "unknown");
                 ret = -EBUSY;
                 goto out_unlock;
             }
@@ -322,31 +300,18 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         pr_warn("lookup head size failed");
     }
 
-    if (hook->head_offset > heads_size || sizeof(*head) > heads_size - hook->head_offset) {
-        pr_err("lsm_hook: invalid hook-head offset: head=%s offset=%zu size=%lu\n",
-               hook->head_name ?: "unknown", hook->head_offset, heads_size);
-        ret = -EINVAL;
-        goto out_unlock;
-    }
+    head = (struct hlist_head *)heads_addr;
     struct hlist_head *head_end = (struct hlist_head *)(heads_addr + heads_size);
-    head = (struct hlist_head *)(heads_addr + hook->head_offset);
-    pr_info("heads_addr 0x%lx selected_head %px head_offset 0x%lx heads_size %ld hook_offset 0x%lx\n",
-            (unsigned long)heads_addr, head, hook->head_offset, heads_size, hook->hook_offset);
+    pr_info("heads_addr 0x%lx head_offset 0x%lx heads_size %ld hook_offset 0x%lx\n", (unsigned long)heads_addr,
+            hook->head_offset, heads_size, hook->hook_offset);
 
-    /* Do not walk unrelated LSM hook lists.  The callback member is a union,
-     * so reading hook_offset from another list can falsely match a different
-     * KernelSU hook and report -EBUSY for an unrelated operation. */
-    {
+    for (; head < head_end; head++) {
         hlist_for_each_entry (entry, head, list) {
             void **slot = (void **)((char *)entry + hook->hook_offset);
             void *current_origin = READ_ONCE(*slot);
             int j;
             for (j = 0; j < ksu_lsm_hook_count; j++) {
                 if (ksu_lsm_hook_entries[j].hook->replacement == current_origin) {
-                    pr_err("lsm_hook: refusing unsafe hook chain: requested=%s owner=%s target=%s\n",
-                           hook->head_name ?: "unknown",
-                           ksu_lsm_hook_entries[j].hook->head_name ?: "unknown",
-                           hook->target_name ?: "unknown");
                     ret = -EBUSY;
                     goto out_unlock;
                 }
@@ -376,6 +341,19 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
                 hlist_for_each_entry (entry, head, list) {
                     void **slot = (void **)((char *)entry + hook->hook_offset);
                     void *current_origin = READ_ONCE(*slot);
+                    int j;
+
+                    /* 防止误判：若该 slot 已是我们另一条的 replacement，拒绝（-EBUSY）。 */
+                    for (j = 0; j < ksu_lsm_hook_count; j++) {
+                        if (ksu_lsm_hook_entries[j].hook->replacement == current_origin) {
+                            pr_err("lsm_hook: refusing unsafe hook chain: requested=%s owner=%s target=%s\n",
+                                   hook->head_name ?: "unknown",
+                                   ksu_lsm_hook_entries[j].hook->head_name ?: "unknown",
+                                   hook->target_name ?: "unknown");
+                            ret = -EBUSY;
+                            goto out_unlock;
+                        }
+                    }
                     if (current_origin == hook->replacement) {
                         ret = -EALREADY;
                         goto out_unlock;

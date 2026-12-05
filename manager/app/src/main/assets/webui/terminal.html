@@ -58,9 +58,9 @@ nav button span{font-size:19px}nav button.active{color:var(--accent)}
   <header>
     <div class="top"><div class="brand">⌨️ 终端</div><button class="iconbtn" onclick="restart()">↻</button></div>
     <div class="toolbar">
-      <button onclick="startTerm(true)">启动</button>
-      <button onclick="startTerm(true)">Root</button>
-      <button onclick="startTerm(false)">普通</button>
+      <button onclick="startTerm(false)">启动</button>
+      <button onclick="quick('su')">Root</button>
+      <button onclick="quick('exit')">普通</button>
       <button onclick="stopTerm()">结束</button>
     </div>
   </header>
@@ -76,38 +76,34 @@ nav button span{font-size:19px}nav button.active{color:var(--accent)}
 <script>
 var polling=null;
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},1500)}
-function append(s){var o=document.getElementById('termout');o.textContent+=s;if(o.textContent.length>500000)o.textContent=o.textContent.slice(-400000);o.scrollTop=o.scrollHeight}
-function poll(){
-  var out='';try{out=ksu_manager.termRead()}catch(e){}
-  if(out)append(out);
-  var alive=false;try{alive=ksu_manager.termAlive()}catch(e){}
-  if(!alive&&polling){clearInterval(polling);polling=null;toast('Shell 已退出')}
-}
+function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function append(s){var o=document.getElementById('termout');o.textContent+=s;o.scrollTop=o.scrollHeight}
 function startTerm(root){
-  stopTerm(false);
-  var ok=false;try{ok=ksu_manager.termStart(root===true)}catch(e){toast('启动失败：'+e);return}
-  if(!ok){toast('启动失败：请检查 Root 授权');return}
+  root=(root!==false);
+  var ok=false;try{ok=ksu_manager.termStart(root)}catch(e){}
+  if(!ok){toast('启动失败');return}
   document.getElementById('termout').textContent='';
-  var mode=root?'Root':'普通';
-  append('[已启动 '+mode+' Shell；输入命令或脚本菜单编号后点发送。\n');
-  polling=setInterval(poll,150);
-  setTimeout(poll,50);
-  toast(mode+' 终端已启动');
+  if(!polling)polling=setInterval(function(){
+    var out='';try{out=ksu_manager.termRead()}catch(e){}
+    if(out)append(out);
+  },300);
+  toast('终端已启动');
+}
+function updPrompt(){
+  try{ksu_manager.termWrite("pwd")}catch(e){}
+  setTimeout(function(){var o="";try{o=ksu_manager.termRead()}catch(e){} var m=o.match(/\/[^\n]*/); if(m)document.getElementById("prompt").textContent=m[0].trim()+" $";},200);
 }
 function send(){
   var i=document.getElementById('terminp');
-  var v=i.value;
-  var ok=false;try{ok=ksu_manager.termWrite(v)}catch(e){}
-  if(ok)i.value='';else toast('输入失败：Shell 可能已退出');
-  i.focus();
+  var v=i.value;i.value='';
+  try{ksu_manager.termWrite(v)}catch(e){}
+  setTimeout(updPrompt,300);
 }
-function stopTerm(showToast){
-  if(polling){clearInterval(polling);polling=null}
-  try{ksu_manager.termStop()}catch(e){}
-  if(showToast!==false)toast('已结束');
+function quick(cmd){
+  try{ksu_manager.termWrite(cmd)}catch(e){}
 }
-function restart(){startTerm(true)}
-document.getElementById('terminp').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();send()}});
-window.addEventListener('beforeunload',function(){stopTerm(false)});
+function stopTerm(){try{ksu_manager.termStop()}catch(e){} if(polling){clearInterval(polling);polling=null}toast('已结束')}
+function restart(){stopTerm();setTimeout(startTerm,300)}
+document.getElementById('terminp').addEventListener('keydown',function(e){if(e.key==='Enter')send()});
 </script>
 </body></html>

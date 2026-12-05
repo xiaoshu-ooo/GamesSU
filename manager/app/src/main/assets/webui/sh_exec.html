@@ -71,25 +71,8 @@ function exec(cmd){
   for(var i=0;i<DANGER.length;i++){if(DANGER[i].test(cmd)){toast('⛔ 已拦截：疑似格机指令');return ''}}
   try{return ksu.exec(cmd)||''}catch(e){return ''}
 }
-var execPollTimer=null;
-var execRunning=false;
 function openSheet(t,h){document.getElementById('sheetTitle').textContent=t;document.getElementById('sheetBody').innerHTML=h;document.getElementById('sheet').classList.add('show')}
-function stopInteractiveExecution(stopProcess){if(execPollTimer){clearInterval(execPollTimer);execPollTimer=null}if(stopProcess){try{ksu_manager.termStop()}catch(e){}}execRunning=false}
-function closeSheet(){if(execRunning)stopInteractiveExecution(true);document.getElementById('sheet').classList.remove('show')}
-function appendExecutionOutput(value){var output=document.getElementById('execLiveOutput');if(!output)return;output.textContent+=value;if(output.textContent.length>400000)output.textContent=output.textContent.slice(-320000);output.scrollTop=output.scrollHeight}
-function pollInteractiveExecution(){var value='';try{value=ksu_manager.termRead()}catch(e){}if(value)appendExecutionOutput(value);var alive=false;try{alive=ksu_manager.termAlive()}catch(e){}if(!alive&&execPollTimer){clearInterval(execPollTimer);execPollTimer=null;execRunning=false;appendExecutionOutput('\n[Shell 已退出]\n')}}
-function sendExecutionInput(){if(!execRunning)return;var field=document.getElementById('execLiveInput');if(!field)return;var ok=false;try{ok=ksu_manager.termWrite(field.value)}catch(e){}if(ok){field.value='';field.focus()}else toast('输入失败：执行会话已结束')}
-function endInteractiveExecution(){stopInteractiveExecution(true);appendExecutionOutput('\n[已手动结束]\n')}
-function showInteractiveExecution(title, initialValue){
-  stopInteractiveExecution(false);
-  openSheet(title,'<div class="sub">交互执行已启动。脚本需要选择或继续输入时，在下方输入后发送；关闭面板会终止执行。</div>'+
-    '<pre id="execLiveOutput" style="min-height:180px;max-height:48vh;overflow:auto">正在启动…</pre>'+
-    '<input class="field" id="execLiveInput" placeholder="输入菜单编号 / 命令" autocomplete="off">'+
-    '<div class="row"><button class="btn primary" onclick="sendExecutionInput()">发送</button><button class="btn danger" onclick="endInteractiveExecution()">结束执行</button></div>');
-  execRunning=true;execPollTimer=setInterval(pollInteractiveExecution,150);setTimeout(pollInteractiveExecution,50);
-  var field=document.getElementById('execLiveInput');
-  if(field){field.value=initialValue||'';field.addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();sendExecutionInput()}})}
-}
+function closeSheet(){document.getElementById('sheet').classList.remove('show')}
 function render(){
   var box=document.getElementById('list');
   if(!items.length){box.innerHTML='<div class="empty">还没有，点「添加一键执行」</div>';return}
@@ -122,26 +105,39 @@ function doSave(){
   if(sel>=0)items[sel]={name:n||c,cmd:c};else items.push({name:n||c,cmd:c});
   save();closeSheet();render();
 }
+function findBash(){
+  var b='';try{b=(ksu.exec('command -v bash 2>/dev/null')||'').trim()}catch(e){}
+  if(b)return b;
+  var c=['/data/data/com.termux/files/usr/bin/bash','/data/user/0/com.termux/files/usr/bin/bash','/system/bin/bash','/system/xbin/bash'];
+  for(var i=0;i<c.length;i++){var t='';try{t=ksu.exec('test -x '+q(c[i])+' && echo ok')||''}catch(e){} if(t.indexOf('ok')>=0)return c[i];}
+  return 'sh';
+}
 function run(idx){
   var it=items[idx];if(!it)return;
   openSheet('执行：'+it.name,
-    '<div class="sub">可先输入初始选项，也可启动后再进行交互输入</div><input class="field" id="inp" placeholder="初始输入（可空）">'+
+    '<div class="sub">需要输入 1/2/3 时填在下面</div><input class="field" id="inp" placeholder="输入（可空）">'+
     '<div class="row"><button class="btn primary" onclick="doRunRoot('+idx+',true)">Root 执行</button><button class="btn" onclick="doRunRoot('+idx+',false)">普通执行</button></div>');
 }
 function doRunRoot(idx,useRoot){
-  var it=items[idx];if(!it)return;
-  var initial=(document.getElementById('inp')||{}).value||'';
-  var command=String(it.cmd||'').trim();if(!command){toast('命令不能为空');return}
-  var isFile=false;
-  try{isFile=command.charAt(0)==='/' && (ksu.exec('test -f '+q(command)+' && echo yes')||'').indexOf('yes')>=0}catch(e){}
-  var started=false;
-  try{started=isFile?ksu_manager.termRunFile(command,!!useRoot):ksu_manager.termRunCommand(command,!!useRoot)}catch(e){toast('启动失败：'+e);return}
-  if(!started){toast('启动失败：检查命令、文件权限或 Root 授权；危险命令会被防格机保护拦截');return}
-  // Keep the initial answer in the input box; never auto-submit it. The target script
-  // must first display its prompt so the user's first Enter cannot race the parent shell.
-  showInteractiveExecution('输出 ('+(useRoot?'Root':'普通')+')：'+(it.name||command), initial);
+  var it=items[idx];var inp=(document.getElementById('inp')||{}).value||'';
+  var cmd=it.cmd;
+  var isPath=false;
+  try{isPath=(ksu.exec('test -f '+q(cmd)+' && echo yes')||'').indexOf('yes')>=0}catch(e){}
+  var out='';
+  try{
+    if(isPath){out=ksu_manager.runScript(cmd,useRoot,inp)}
+    else{if(inp!=='')cmd="printf '%s\\n' "+q(inp)+" | "+cmd;out=ksu_manager.runCommand(cmd,useRoot)}
+  }catch(e){out='[GamesSU] '+e}
+  openSheet('输出 ('+(useRoot?'Root':'普通')+')','<pre>'+esc(out||'(无输出)')+'</pre>');
 }
-function doRun(idx){doRunRoot(idx,false)}
+function doRun(idx){
+  var it=items[idx];var inp=(document.getElementById('inp')||{}).value||'';
+  var cmd=it.cmd;
+  if(inp!=='')cmd="printf '%s\\n' "+q(inp)+" | "+cmd;
+  var bash=findBash();
+  var out=exec(bash+' -c '+q(cmd)+' 2>&1 </dev/null');
+  openSheet('输出 ('+bash+')','<pre>'+esc(out||'(无输出)')+'</pre>');
+}
 render();
 </script>
 </body></html>

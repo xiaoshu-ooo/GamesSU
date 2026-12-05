@@ -795,7 +795,7 @@ fun ModuleItem(
             { expanded = !expanded }
         } else null
     ) {
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) {
+        Box(Modifier.fillMaxWidth()) {
             ModuleWallpaperBackground(module.id, Modifier.matchParentSize(), blur = false)
             Column(Modifier.fillMaxWidth()) {
             Row(

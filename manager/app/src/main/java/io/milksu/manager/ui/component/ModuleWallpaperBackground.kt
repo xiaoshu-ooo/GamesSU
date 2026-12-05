@@ -3,7 +3,6 @@ package io.milksu.manager.ui.component
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import io.milksu.manager.data.system.WallpaperManager
@@ -38,7 +36,7 @@ fun ModuleWallpaperBackground(
             WallpaperManager.bitmap(type, moduleId)
         }.getOrNull()
     }
-    Box(modifier.clip(RoundedCornerShape(16.dp))) {
+    Box(modifier) {
         bitmap?.let {
             Image(
                 bitmap = it.asImageBitmap(),
