@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Disguise / injection -->
+    <string name="settings_disguise">Disguise / Inject</string>
+    <string name="settings_disguise_summary">Hide the manager icon and expose a password-protected WebUI. Restore with *#*#78#*#*.</string>
+    <string name="settings_disguise_pick_target">Choose target app</string>
+    <string name="settings_disguise_target">Target app</string>
+    <string name="settings_disguise_password">WebUI password</string>
+    <string name="settings_disguise_password_summary">Default 917813, used to unlock the management WebUI.</string>
+    <string name="settings_disguise_password_prompt">Enter WebUI password</string>
+    <string name="settings_disguise_open_webui">Open management WebUI</string>
+    <string name="disguise_webui_title">GamesSU Manager</string>
+    <string name="disguise_password_wrong">Wrong password</string>
+    <string name="disguise_restored">Manager restored</string>
+
+    <!-- Built-in file manager -->
+    <string name="settings_builtin_manager">Built-in file manager</string>
+    <string name="settings_builtin_manager_summary">MT-style manager: view, edit and root-execute files across the whole filesystem.</string>
+    <string name="file_manager">File manager</string>
+    <string name="file_manager_execute">Execute (root)</string>
+    <string name="file_manager_edit">Edit</string>
+    <string name="file_manager_save">Save</string>
+    <string name="file_manager_rename">Rename</string>
+    <string name="file_manager_delete">Delete</string>
+    <string name="file_manager_new_folder">New folder</string>
+    <string name="file_manager_new_file">New file</string>
+    <string name="file_manager_name">Name</string>
+    <string name="file_manager_size">Size</string>
+    <string name="file_manager_modified">Modified</string>
+    <string name="file_manager_permissions">Permissions</string>
+    <string name="file_manager_empty">Empty directory</string>
+    <string name="file_manager_parent">Parent directory</string>
+    <string name="file_manager_root">Root filesystem</string>
+    <string name="file_manager_read_failed">Failed to read file</string>
+    <string name="file_manager_saved">Saved</string>
+    <string name="file_manager_exec_failed">Execution failed</string>
+
+    <!-- Hide apps module -->
+    <string name="settings_hide_app">Hide apps</string>
+    <string name="settings_hide_app_summary">Hide apps via the youxiyc module. Default off.</string>
+    <string name="settings_hide_app_open_config">Open hide app config?</string>
+    <string name="settings_hide_app_open_config_msg">Jump to the hide app configuration page?</string>
+
+    <!-- Wallpaper -->
+    <string name="settings_wallpaper">Wallpaper</string>
+    <string name="settings_wallpaper_custom">Custom wallpaper</string>
+    <string name="settings_wallpaper_work">Work wallpaper</string>
+    <string name="settings_wallpaper_module">Module wallpaper</string>
+    <string name="settings_wallpaper_module_single">Module wallpaper (single)</string>
+    <string name="settings_wallpaper_module_all">Module wallpaper (all)</string>
+    <string name="settings_wallpaper_pick">Choose image</string>
+    <string name="settings_wallpaper_reset">Reset to default</string>
+    <string name="settings_wallpaper_crop_hint">Image will be cropped to the fixed size.</string>
+    <string name="settings_wallpaper_module_empty">No installed modules are available.</string>
+
+    <!-- Liquid glass -->
+    <string name="settings_liquid_glass">Liquid glass</string>
+    <string name="settings_liquid_glass_summary">Liquid glass is applied globally.</string>
+</resources>

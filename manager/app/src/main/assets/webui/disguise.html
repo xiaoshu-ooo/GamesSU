@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>GamesSU 管理器</title>
+<style>
+:root{--text:#fff;--muted:rgba(255,255,255,.62);--line:rgba(255,255,255,.18);--glass:rgba(255,255,255,.12);--glass2:rgba(255,255,255,.2);--accent:#ff7fb0;--danger:#ff5c6c;--r:18px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font:14px/1.5 -apple-system,"PingFang SC","Segoe UI",Roboto,sans-serif;color:var(--text)}
+body{background-image:url(bg.jpg),linear-gradient(135deg,#241835,#3a1f4d 50%,#120d1c);background-size:cover,cover;background-position:center,center;background-attachment:fixed,fixed;background-color:#120d1c}
+body::before{content:"";position:fixed;inset:0;background:linear-gradient(180deg,rgba(10,8,18,.34),rgba(10,8,18,.55));pointer-events:none;z-index:0}
+#app{position:relative;z-index:1;display:flex;flex-direction:column;height:100%;max-width:820px;margin:0 auto;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{padding:10px 12px 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 2px 8px}
+.brand{font-size:18px;font-weight:800;letter-spacing:.3px;text-shadow:0 2px 10px rgba(0,0,0,.4)}
+.iconbtn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(18px);color:#fff;font-size:17px;cursor:pointer;display:grid;place-items:center}
+.pathbar{display:flex;gap:7px;align-items:center;margin:6px 0}
+.pathbar input{flex:1;min-width:0;padding:11px 13px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.10);backdrop-filter:blur(18px);color:#fff;font:13px ui-monospace,monospace}
+.pathbar button{padding:11px 13px;border-radius:13px;border:1px solid var(--line);background:var(--glass2);color:#fff;font-weight:600;backdrop-filter:blur(18px);cursor:pointer}
+.toolbar{display:flex;gap:7px;overflow:auto;padding:4px 0 10px}
+.toolbar button{white-space:nowrap;font-size:12px;padding:9px 12px;border-radius:11px;border:1px solid var(--line);background:var(--glass);color:#fff;backdrop-filter:blur(16px);cursor:pointer}
+main{flex:1;overflow:auto;padding:0 12px 20px;-webkit-overflow-scrolling:touch}
+.pane{display:none}.pane.active{display:block}
+.list{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:rgba(255,255,255,.09);backdrop-filter:blur(24px) saturate(1.6)}
+.item{display:flex;align-items:center;gap:11px;padding:12px;border-bottom:1px solid rgba(255,255,255,.1);cursor:pointer}
+.item:last-child{border-bottom:0}.item:active{background:rgba(255,255,255,.15)}
+.ficon{width:38px;height:38px;border-radius:11px;background:rgba(255,255,255,.15);display:grid;place-items:center;font-size:19px;flex:none}
+.fmeta{min-width:0;flex:1}.fname{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:11px;color:var(--muted);margin-top:3px}
+.empty{text-align:center;padding:40px 16px;color:var(--muted)}
+.btn{padding:11px 15px;border-radius:12px;border:1px solid var(--line);background:var(--glass2);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.btn.primary{background:linear-gradient(135deg,#ff8fbe,#ff5fa2);border-color:transparent}.btn.danger{background:rgba(255,92,108,.9);border-color:transparent}.btn.block{width:100%}
+.sheet{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;background:rgba(0,0,0,.4)}
+.sheet.show{display:flex}
+.sheet .card{width:100%;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px;background:rgba(24,26,34,.74);border:1px solid var(--line);backdrop-filter:blur(30px) saturate(1.7)}
+.sheet h3{margin:0 0 12px;word-break:break-all}
+textarea,pre{width:100%;background:rgba(0,0,0,.38);border:1px solid var(--line);border-radius:12px;color:#e9eef7;padding:12px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap}
+textarea{min-height:260px;resize:vertical}
+input.field{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.1);color:#fff;font:inherit;margin:6px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.row>*{flex:1;min-width:88px}
+.badge{font-size:11px;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.16)}
+.badge.on{background:rgba(77,220,138,.28);color:#b7ffd2}.badge.off{background:rgba(255,92,108,.25);color:#ffc3c9}
+nav{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(94vw,720px);z-index:5;display:flex;gap:4px;padding:8px;border-radius:24px;background:rgba(255,255,255,.13);border:1px solid var(--line);backdrop-filter:blur(28px) saturate(1.8);box-shadow:0 16px 40px rgba(0,0,0,.4)}
+nav button{flex:1;border:0;background:transparent;color:var(--muted);font-size:11px;padding:8px 2px;border-radius:18px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+nav button span{font-size:19px}nav button.active{color:var(--accent)}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;padding:10px 18px;border-radius:999px;background:rgba(20,22,30,.85);border:1px solid var(--line);backdrop-filter:blur(20px);font-size:13px;opacity:0;transition:.2s;pointer-events:none;max-width:90%}
+.toast.show{opacity:1}
+</style>
+
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="top">
+      <div class="brand" id="title">📁 文件管理器</div>
+      <button class="iconbtn" id="refresh">↻</button>
+    </div>
+    <div id="pathrow">
+      <div class="pathbar">
+        <button class="iconbtn" id="up">↑</button>
+        <input id="path" value="/">
+        <button id="go">前往</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="pane active" id="pane-files">
+      <div class="toolbar">
+        <button onclick="goPath('/sdcard')">💾 sdcard</button>
+        <button onclick="goPath('/data/adb/modules')">🧩 modules</button>
+        <button onclick="goPath('/')">/ 根</button>
+        <button onclick="newItem('dir')">📁 新建文件夹</button>
+        <button onclick="newItem('file')">📄 新建文件</button>
+      </div>
+      <div class="list" id="filelist"><div class="empty">加载中…</div></div>
+    </section>
+    <section class="pane" id="pane-inject">
+      <div class="toolbar"><input class="field" id="injectfilter" placeholder="搜索应用" style="flex:1;margin:0"></div>
+      <div class="list" id="injectlist"><div class="empty">加载中…</div></div>
+    </section>
+    <section class="pane" id="pane-modules">
+      <div class="toolbar"><button onclick="refreshModules()">↻ 刷新模块</button></div>
+      <div class="list" id="modulelist"><div class="empty">加载中…</div></div>
+    </section>
+    <section class="pane" id="pane-root">
+      <div class="toolbar"><button onclick="refreshRoot()">↻ 刷新</button><input class="field" id="rootfilter" placeholder="搜索应用" style="flex:1;margin:0"></div>
+      <div class="list" id="rootlist"><div class="empty">加载中…</div></div>
+    </section>
+    <section class="pane" id="pane-hide">
+      <div class="toolbar"><input class="field" id="appfilter" placeholder="搜索应用" style="flex:1;margin:0"><button onclick="saveHide()">保存</button></div>
+      <div class="list" id="applist"><div class="empty">加载中…</div></div>
+    </section>
+  </main>
+  <nav>
+    <button class="active" data-tab="files" onclick="setTab('files')"><span>📁</span>文件</button>
+    <button data-tab="inject" onclick="setTab('inject')"><span>🎯</span>注入</button>
+    <button data-tab="modules" onclick="setTab('modules')"><span>🧩</span>模块</button>
+    <button data-tab="hide" onclick="setTab('hide')"><span>🙈</span>隐藏</button>
+    <button data-tab="root" onclick="setTab('root')"><span>🛡️</span>root</button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet"><div class="card"><h3 id="sheetTitle"></h3><div id="sheetBody"></div><div class="row"><button class="btn" onclick="closeSheet()">关闭</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+var currentPath='/';
+var hideSelected={};
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},1800)}
+function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function q(s){return "'"+String(s).replace(/'/g,"'\\''")+"'"}
+var DANGER=[/\brm\s+(-[a-zA-Z]*\s+)*\/(\s|$)/,/\bdd\b[^|;]*of=\s*\/dev\/block/,/\bmkfs(\.\w+)?\b/,/\bwipefs\b/,/\bsgdisk\b/,/>+\s*\/dev\/block/,/\bflash\s+\/dev\/block/,/\brm\s+(-[a-zA-Z]*\s+)*\/(storage\/emulated|mnt\/expand|boot|dev|efs|modem)\b/,/\bmke2fs(\.\w+)?\b/,/\bfastboot\b[\s\S]*\bflash\b/];
+function isDanger(cmd){for(var i=0;i<DANGER.length;i++){if(DANGER[i].test(cmd))return true}return false}
+function exec(cmd){
+  if(isDanger(cmd)){toast('⛔ 已拦截：疑似格机/毁机指令');return ''}
+  try{return ksu.exec(cmd)||''}catch(e){return ''}
+}
+var execPollTimer=null;
+var execRunning=false;
+function openSheet(title,html){document.getElementById('sheetTitle').textContent=title;document.getElementById('sheetBody').innerHTML=html;document.getElementById('sheet').classList.add('show')}
+function stopInteractiveExecution(stopProcess){
+  if(execPollTimer){clearInterval(execPollTimer);execPollTimer=null}
+  if(stopProcess){try{ksu_manager.termStop()}catch(e){}}
+  execRunning=false;
+}
+function closeSheet(){
+  if(execRunning)stopInteractiveExecution(true);
+  document.getElementById('sheet').classList.remove('show');
+}
+function appendExecutionOutput(value){
+  var output=document.getElementById('execLiveOutput');if(!output)return;
+  output.textContent+=value;
+  if(output.textContent.length>400000)output.textContent=output.textContent.slice(-320000);
+  output.scrollTop=output.scrollHeight;
+}
+function pollInteractiveExecution(){
+  var value='';try{value=ksu_manager.termRead()}catch(e){}
+  if(value)appendExecutionOutput(value);
+  var alive=false;try{alive=ksu_manager.termAlive()}catch(e){}
+  if(!alive&&execPollTimer){clearInterval(execPollTimer);execPollTimer=null;execRunning=false;appendExecutionOutput('\n[Shell 已退出]\n')}
+}
+function sendExecutionInput(){
+  if(!execRunning)return;
+  var field=document.getElementById('execLiveInput');if(!field)return;
+  var value=field.value;
+  var ok=false;try{ok=ksu_manager.termWrite(value)}catch(e){}
+  if(ok){field.value='';field.focus()}else toast('输入失败：执行会话已结束');
+}
+function endInteractiveExecution(){
+  stopInteractiveExecution(true);
+  appendExecutionOutput('\n[已手动结束]\n');
+}
+function showInteractiveExecution(title){
+  stopInteractiveExecution(false);
+  openSheet(title,
+    '<div class="sub">交互会话已连接。脚本提示输入时，在下方输入编号或文字，再点发送；关闭面板会终止执行。</div>'+
+    '<pre id="execLiveOutput" style="min-height:180px;max-height:48vh;overflow:auto">正在启动…</pre>'+
+    '<input class="field" id="execLiveInput" placeholder="输入菜单编号 / 命令" autocomplete="off">'+
+    '<div class="row"><button class="btn primary" onclick="sendExecutionInput()">发送</button><button class="btn danger" onclick="endInteractiveExecution()">结束执行</button></div>');
+  execRunning=true;
+  execPollTimer=setInterval(pollInteractiveExecution,150);
+  setTimeout(pollInteractiveExecution,50);
+  var field=document.getElementById('execLiveInput');
+  if(field)field.addEventListener('keydown',function(event){if(event.key==='Enter'){event.preventDefault();sendExecutionInput()}});
+}
+function join(p,n){return p==='/'?'/'+n:p+'/'+n}
+
+function setTab(name){
+  document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('active',b.dataset.tab===name)});
+  document.querySelectorAll('.pane').forEach(function(p){p.classList.remove('active')});
+  document.getElementById('pane-'+name).classList.add('active');
+  document.getElementById('pathrow').style.display=(name==='files')?'block':'none';
+  document.getElementById('title').textContent={files:'📁 文件管理器',modules:'🧩 模块',hide:'🙈 隐藏应用',root:'🛡️ Root 权限'}[name];
+  if(name==='root')refreshRoot();
+  if(name==='modules')refreshModules();
+  if(name==='inject')refreshInject();
+  if(name==='hide')refreshHide();
+}
+
+/* ---------- 文件 ---------- */
+function refreshFiles(){
+  document.getElementById('path').value=currentPath;
+  var data=[];try{data=JSON.parse(ksu_manager.runList(currentPath)||'[]')}catch(e){data=[]}
+  var box=document.getElementById('filelist');
+  if(!data.length){box.innerHTML='<div class="empty">空目录 / 无法读取</div>';return}
+  var html='';
+  data.forEach(function(e){
+    var name=e.name; if(!name||name==='.'||name==='..')return;
+    var isDir=!!e.dir; var perms=e.perms||'';
+    var icon=isDir?'\ud83d\udcc1':(perms.indexOf('x')>=0?'\u26a1':'\ud83d\udcc4');
+    html+='<div class="item" data-name="'+encodeURIComponent(name)+'" data-dir="'+isDir+'" data-perms="'+encodeURIComponent(perms)+'">'+
+      '<div class="ficon">'+icon+'</div><div class="fmeta"><div class="fname">'+esc(name)+'</div>'+
+      '<div class="sub">'+esc(perms)+' · '+(isDir?'\u6587\u4ef6\u5939':(e.size||0)+'B')+'</div></div></div>';
+  });
+  box.innerHTML=html||'<div class="empty">\u7a7a\u76ee\u5f55</div>';
+}
+document.getElementById('filelist').addEventListener('click',function(e){
+  var it=e.target.closest('.item');if(!it)return;
+  onItem(decodeURIComponent(it.dataset.name),it.dataset.dir==='true',decodeURIComponent(it.dataset.perms));
+});
+function onItem(name,isDir,perms){
+  var path=join(currentPath,name);
+  if(isDir){currentPath=path;refreshFiles();return}
+  var canExec=perms.indexOf('x')>=0;
+  openSheet(name,
+    '<div class="row"><button class="btn primary" onclick="editFile(0)">编辑/查看</button>'+
+    (canExec?'<button class="btn" onclick="execFileRoot(true)">Root 执行</button><button class="btn" onclick="execFileRoot(false)">普通执行</button>':'')+
+    (canExec?'<button class="btn" onclick="execShInput(0)">执行 sh（可输入）</button>':'')+'</div>'+
+    '<div class="row"><button class="btn" onclick="renameItem(0)">重命名</button><button class="btn" onclick="copyPath(0)">复制路径</button></div>'+
+    '<div class="row"><button class="btn danger" onclick="delItem(0)">删除</button></div>');
+  window.__sel=path;
+}
+function editFile(){var path=window.__sel;var out=exec('cat '+q(path));
+  openSheet(path,'<textarea id="editor">'+esc(out)+'</textarea><div class="row"><button class="btn primary" onclick="saveFile()">保存</button></div>');}
+function saveFile(){var path=window.__sel;var c=document.getElementById('editor').value;var b64=btoa(unescape(encodeURIComponent(c)));
+  exec('echo '+q(b64)+' | base64 -d > '+q(path));toast('已保存');closeSheet();}
+function findBash(){
+  var b='';try{b=(ksu.exec('command -v bash 2>/dev/null')||'').trim()}catch(e){}
+  if(b)return b;
+  var c=['/data/data/com.termux/files/usr/bin/bash','/data/user/0/com.termux/files/usr/bin/bash','/system/bin/bash','/system/xbin/bash'];
+  for(var i=0;i<c.length;i++){var t='';try{t=ksu.exec('test -x '+q(c[i])+' && echo ok')||''}catch(e){} if(t.indexOf('ok')>=0)return c[i];}
+  return 'sh';
+}
+function isDangerousFile(p){
+  var magic='';try{magic=ksu.exec('head -c4 '+q(p)+' 2>/dev/null | od -An -tx1 | tr -d " \\n"')||''}catch(e){}
+  if(magic.indexOf('7f454c46')>=0) return 'ELF 可执行文件';
+  var size=0;try{size=parseInt((ksu.exec('stat -c %s '+q(p)+' 2>/dev/null')||'0').trim())||0}catch(e){}
+  if(size>500*1024) return '体积异常大（疑似打包/自解压）';
+  var head='';try{head=ksu.exec('head -c 200000 '+q(p)+' 2>/dev/null')||''}catch(e){}
+  if(/tail[\s\S]*?gzip\s+-c?d/.test(head)) return '自解压脚本';
+  return '';
+}
+function startInteractiveFile(useRoot){
+  var path=window.__sel||'';
+  if(!path){toast('未选择文件');return}
+  var started=false;
+  try{started=ksu_manager.termRunFile(path,!!useRoot)}catch(e){toast('启动失败：'+e);return}
+  if(!started){toast('启动失败：请检查脚本权限、文件路径或 Root 授权');return}
+  showInteractiveExecution('执行 ('+(useRoot?'Root':'普通')+')：'+path);
+}
+function execFileRoot(useRoot){
+  var d=isDangerousFile(window.__sel);
+  if(d && !confirm('该文件疑似危险（'+d+'），仍要执行？'))return;
+  startInteractiveFile(useRoot);
+}
+function doExecFile(useRoot){startInteractiveFile(useRoot)}
+function execFile(){execFileRoot(true)}
+function execShInput(){
+  var d=isDangerousFile(window.__sel);
+  if(d && !confirm('该文件疑似危险（'+d+'），仍要执行？'))return;
+  startInteractiveFile(true);
+}
+function doExecSh(){startInteractiveFile(true)}
+function renameItem(){openSheet('重命名','<input class="field" id="newname" value="'+esc(window.__sel.split('/').pop())+'"><button class="btn primary block" onclick="doRename()">确定</button>');}
+function doRename(){var p=window.__sel;var n=document.getElementById('newname').value.trim();if(!n)return;
+  var dir=p.slice(0,p.lastIndexOf('/'))||'/';exec('mv '+q(p)+' '+q(join(dir,n)));closeSheet();refreshFiles();}
+function copyPath(){toast('已复制：'+window.__sel);closeSheet();}
+function delItem(){exec('rm -rf '+q(window.__sel));toast('已删除');closeSheet();refreshFiles();}
+function newItem(kind){openSheet(kind==='dir'?'新建文件夹':'新建文件','<input class="field" id="newname" placeholder="名称"><button class="btn primary block" onclick="doNew('+JSON.stringify(kind)+')">创建</button>');}
+function doNew(kind){var n=document.getElementById('newname').value.trim();if(!n)return;var p=join(currentPath,n);
+  exec(kind==='dir'?'mkdir -p '+q(p):'touch '+q(p));closeSheet();refreshFiles();}
+function goPath(p){currentPath=p||'/';setTab('files');refreshFiles();}
+
+/* ---------- 模块 ---------- */
+function refreshModules(){
+  var data=[];try{data=JSON.parse(ksu_manager.listModules()||'[]')}catch(e){}
+  var box=document.getElementById('modulelist');
+  if(!data.length){box.innerHTML='<div class="empty">无模块</div>';return}
+  var html='';
+  data.forEach(function(m){
+    var on=(m.enabled===true||m.enabled==='true'||m.enabled===1);
+    var btnS='flex:1;font-size:12px;padding:6px 8px;';
+    html+='<div class="item" style="flex-direction:column;align-items:stretch">'+
+      '<div style="display:flex;align-items:center;gap:10px">'+
+      '<div class="ficon">🧩</div><div class="fmeta"><div class="fname">'+esc(m.name||m.id)+'</div><div class="sub">'+esc(m.version||'')+'</div></div>'+
+      '<span class="badge '+(on?'on':'off')+'">'+(on?'启用':'停用')+'</span>'+
+      '<button class="btn" style="font-size:12px;padding:6px 10px" data-toggle="'+encodeURIComponent(m.id)+'" data-en="'+(!on)+'">'+(on?'停用':'启用')+'</button></div>'+
+      '<div style="display:flex;gap:6px;margin-top:6px">'+
+      '<button class="btn" style="'+btnS+'" data-action="'+encodeURIComponent(m.id)+'">action</button>'+
+      '<button class="btn" style="'+btnS+'" data-webui="'+encodeURIComponent(m.id)+'">WebUI</button>'+
+      '<button class="btn danger" style="'+btnS+'" data-remove="'+encodeURIComponent(m.id)+'">移除</button></div></div>';
+  });
+  box.innerHTML=html;
+}
+document.getElementById('modulelist').addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  if(b.dataset.toggle!=null){try{ksu_manager.toggleModule(decodeURIComponent(b.dataset.toggle),b.dataset.en==='true')}catch(_){} setTimeout(refreshModules,120);return}
+  if(b.dataset.action!=null){var id=decodeURIComponent(b.dataset.action);var out='';try{out=ksu_manager.runModuleAction(id)}catch(_){out='执行失败'} openSheet('action.sh: '+id,'<pre>'+esc(out||'(无输出)')+'</pre>');return}
+  if(b.dataset.webui!=null){var wid=decodeURIComponent(b.dataset.webui);var ok=false;try{ok=ksu_manager.openModuleWebUi(wid)}catch(_){} if(!ok)toast('该模块没有 WebUI');return}
+  if(b.dataset.remove!=null){var rid=decodeURIComponent(b.dataset.remove);if(!confirm('确定移除模块 '+rid+' ？'))return;var rok=false;try{rok=ksu_manager.removeModule(rid)}catch(_){} toast(rok?'已移除':'移除失败');setTimeout(refreshModules,200);return}
+});
+
+/* ---------- 隐藏 ---------- */
+var hideInitialized=false;
+function refreshHide(){
+  if(!hideInitialized){
+    try{JSON.parse(ksu_manager.getHideApps()||'[]').forEach(function(p){hideSelected[p]=true})}catch(e){}
+    hideInitialized=true;
+  }
+  var apps=[];try{apps=JSON.parse(ksu_manager.listApps()||'[]')}catch(e){}
+  var qq=(document.getElementById('appfilter').value||'').toLowerCase();
+  var box=document.getElementById('applist');
+  var html='';
+  apps.filter(function(a){return !qq||(a.label||'').toLowerCase().indexOf(qq)>=0||a.packageName.indexOf(qq)>=0}).forEach(function(a){
+    html+='<div class="item"><input type="checkbox" '+(hideSelected[a.packageName]?'checked':'')+' data-pkg="'+encodeURIComponent(a.packageName)+'">'+
+      '<div class="fmeta"><div class="fname">'+esc(a.label||a.packageName)+'</div><div class="sub">'+esc(a.packageName)+'</div></div></div>';
+  });
+  box.innerHTML=html||'<div class="empty">无应用</div>';
+}
+document.getElementById('applist').addEventListener('change',function(e){
+  var c=e.target.closest('[data-pkg]');if(!c)return;
+  hideSelected[decodeURIComponent(c.dataset.pkg)]=c.checked;
+});
+function saveHide(){
+  var list=Object.keys(hideSelected).filter(function(k){return hideSelected[k]});
+  var ok=false;try{ok=ksu_manager.setHideApps(JSON.stringify(list))}catch(e){}
+  toast(ok?'已保存':'保存失败');
+}
+
+var injectApps=[];
+function refreshInject(){
+  try{injectApps=JSON.parse(ksu_manager.listApps()||'[]')}catch(e){injectApps=[]}
+  var f=(document.getElementById('injectfilter').value||'').toLowerCase();
+  var html='';
+  injectApps.filter(function(a){return !f||(a.label||'').toLowerCase().indexOf(f)>=0||a.packageName.indexOf(f)>=0}).forEach(function(a){
+    html+='<div class="item"><div class="ficon">📱</div><div class="fmeta"><div class="fname">'+esc(a.label||a.packageName)+'</div><div class="sub">'+esc(a.packageName)+'</div></div>'+
+      '<button class="btn primary" data-inject="'+encodeURIComponent(a.packageName)+'">设为注入</button></div>';
+  });
+  document.getElementById('injectlist').innerHTML=html||'<div class="empty">无应用</div>';
+}
+document.getElementById('injectlist').addEventListener('click',function(e){
+  var b=e.target.closest('[data-inject]');if(!b)return;
+  var pkg=decodeURIComponent(b.dataset.inject);var ok=false;
+  try{ok=ksu_manager.setInjectApp(pkg)}catch(_){}
+  toast(ok?'已钉桌面快捷方式：'+pkg:'设置失败');
+});
+document.getElementById('injectfilter').addEventListener('input',refreshInject);
+var rootApps=[],rootSet={};
+function refreshRoot(){
+  try{rootSet={};JSON.parse(ksu_manager.listSuperusers()||'[]').forEach(function(a){rootSet[a.uid]=true})}catch(e){rootSet={}}
+  try{rootApps=JSON.parse(ksu_manager.listApps()||'[]')}catch(e){rootApps=[]}
+  renderRoot();
+}
+function renderRoot(){
+  var f=(document.getElementById('rootfilter').value||'').toLowerCase();
+  var html='';
+  rootApps.filter(function(a){return !f||(a.label||'').toLowerCase().indexOf(f)>=0||a.packageName.indexOf(f)>=0}).forEach(function(a){
+    var on=!!rootSet[a.uid];
+    html+='<div class="item"><div class="ficon">🤖</div><div class="fmeta"><div class="fname">'+esc(a.label||a.packageName)+'</div><div class="sub">'+esc(a.packageName)+'</div></div>'+
+      '<span class="badge '+(on?'on':'off')+'">'+(on?'root':'无')+'</span>'+
+      '<button class="btn" style="margin-left:8px" data-uid="'+a.uid+'" data-allow="'+(!on)+'">'+(on?'撤销':'授权')+'</button></div>';
+  });
+  document.getElementById('rootlist').innerHTML=html||'<div class="empty">无应用</div>';
+}
+document.getElementById('rootlist').addEventListener('click',function(e){
+  var b=e.target.closest('[data-uid]');if(!b)return;
+  var uid=parseInt(b.dataset.uid),allow=b.dataset.allow==='true';
+  var ok=false;try{ok=ksu_manager.setSuperuser(uid,allow)}catch(_){}
+  toast(ok?(allow?'已授权':'已撤销'):'操作失败（需 root）');
+  setTimeout(refreshRoot,150);
+});
+document.getElementById('rootfilter').addEventListener('input',renderRoot);
+document.getElementById('appfilter').addEventListener('input',refreshHide);
+document.getElementById('up').onclick=function(){if(currentPath!=='/'){var a=currentPath.split('/').filter(Boolean);a.pop();currentPath=a.length?'/'+a.join('/'):'/';refreshFiles()}};
+document.getElementById('go').onclick=function(){goPath(document.getElementById('path').value.trim())};
+document.getElementById('refresh').onclick=function(){refreshFiles();};
+document.getElementById('path').addEventListener('keydown',function(e){if(e.key==='Enter')goPath(this.value.trim())});
+refreshFiles();
+</script>
+</body>
+</html>

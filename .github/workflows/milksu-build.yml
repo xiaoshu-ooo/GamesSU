@@ -1,0 +1,183 @@
+name: Build MilkSU
+
+on:
+  workflow_dispatch:
+    inputs:
+      kmi_scope:
+        description: KMI coverage
+        type: choice
+        default: all
+        options:
+          - android14-6.1
+          - all
+
+permissions:
+  contents: write
+
+concurrency:
+  group: milksu-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MILKSU_CACHE: /opt/milksu
+  MILKSU_JOBS: 2
+  MILKSU_ABIS: 'arm64-v8a x86_64'
+  MILKSU_DDK_RELEASE: '20260828'
+  MILKSU_SIGNING_PROFILE: release
+  MILKSU_REQUIRE_RELEASE_SIGNING: '1'
+  # Strip debug info from the Rust dev target tree; it is the dominant consumer on a 72 GiB
+  # runner and the 3 GiB milksu_space guard trips once it grows.
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Free disk space (preinstalled GitHub runner toolchains)
+        shell: bash
+        run: |
+          set -x
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost 2>/dev/null || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL 2>/dev/null || true
+          sudo rm -rf /usr/local/lib/node_modules 2>/dev/null || true
+          sudo docker system prune -af 2>/dev/null || true
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/* 2>/dev/null || true
+          df -h /
+
+      - name: Check build scripts
+        shell: bash
+        run: |
+          for script in tools/build-*.sh tools/bootstrap-*.sh; do
+            bash -n "$script"
+          done
+
+      - name: Prepare pinned Linux tools
+        shell: bash
+        run: |
+          sudo env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/bootstrap-milksu.sh all
+          sudo env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/bootstrap-kpatch-toolchain.sh
+
+      - name: Use JDK 21 (project targets JavaVersion.VERSION_21)
+        shell: bash
+        run: |
+          set -x
+          JH=""
+          for d in /usr/lib/jvm/java-21-openjdk-* /usr/lib/jvm/*21* /opt/java/*21* /opt/*21*; do
+            [ -x "$d/bin/javac" ] || continue
+            v="$("$d/bin/javac" -version 2>&1 || true)"
+            case "$v" in *"javac 21"*) JH="$d"; break ;; esac
+          done
+          if [ -n "$JH" ]; then
+            sudo update-alternatives --install /usr/bin/java java "$JH/bin/java" 2100 2>/dev/null || true
+            sudo update-alternatives --install /usr/bin/javac javac "$JH/bin/javac" 2100 2>/dev/null || true
+            sudo update-alternatives --set java "$JH/bin/java" 2>/dev/null || true
+            sudo update-alternatives --set javac "$JH/bin/javac" 2>/dev/null || true
+            echo "JAVA_HOME=$JH" >> "$GITHUB_ENV"
+            "$JH/bin/java" -version
+            "$JH/bin/javac" -version
+          else
+            echo "WARN: no JDK 21 found; listing /usr/lib/jvm:"
+            ls -la /usr/lib/jvm 2>/dev/null || true
+            which java javac 2>/dev/null || true
+          fi
+
+      - name: Restore dedicated MilkSU release signing key
+        env:
+          MILKSU_RELEASE_KEYSTORE_B64: ${{ secrets.MILKSU_RELEASE_KEYSTORE_B64 }}
+          MILKSU_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          sudo --preserve-env=MILKSU_RELEASE_KEYSTORE_B64,MILKSU_RELEASE_KEYSTORE_PASSWORD python3 - "$GITHUB_WORKSPACE/out/private" <<'PY'
+          import base64, os, pathlib, sys
+          os.umask(0o077)
+          key = os.environ.get("MILKSU_RELEASE_KEYSTORE_B64", "")
+          password = os.environ.get("MILKSU_RELEASE_KEYSTORE_PASSWORD", "")
+          if not key or not password:
+              raise SystemExit("Configure the two MilkSU release signing secrets before running this workflow")
+          private = pathlib.Path(sys.argv[1])
+          private.mkdir(parents=True, mode=0o700, exist_ok=True)
+          private.chmod(0o700)
+          store = private / "milksu-release.p12"
+          password_file = private / "release-password"
+          store.write_bytes(base64.b64decode(key, validate=True))
+          password_file.write_text(password + "\n")
+          store.chmod(0o600)
+          password_file.chmod(0o600)
+          PY
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-signing.sh
+
+      - name: Validate Rust and build priority ARM64 modules
+        shell: bash
+        run: |
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh android-check
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh android-clippy
+          # Reclaim the dev target tree before the next milksu_space guard; format-check only runs
+          # cargo fmt and the release stage builds its own profile, so nothing here needs it.
+          sudo rm -rf "$MILKSU_CACHE/cargo-target"
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh format-check
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-lkm.sh android14-6.1 both
+
+      - name: Build real 5.10 regression assets and run all host tests
+        shell: bash
+        run: |
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" python3 tools/build-matrix.py --priority-already-passed --kmi android12-5.10 --stage-assets
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-rust.sh host-tests
+
+      - name: Free disk space before remaining KMI builds
+        if: inputs.kmi_scope == 'all'
+        shell: bash
+        run: |
+          set -x
+          # Drop already-built per-KMI kernel source copies and object files (only .ko under
+          # out/aarch64 is the real output; the $work tree is disposable).
+          sudo find "$MILKSU_CACHE/build/lkm" -type d \( -name kernel -o -name uapi \) -prune -exec rm -rf {} + 2>/dev/null || true
+          # Drop docker build cache and Rust compiled artifacts (crate registry cache is kept).
+          sudo docker builder prune -af 2>/dev/null || true
+          sudo rm -rf "$MILKSU_CACHE/cargo-target" 2>/dev/null || true
+          df -h "$MILKSU_CACHE"
+
+      - name: Build remaining KMI modules
+        if: inputs.kmi_scope == 'all'
+        shell: bash
+        run: |
+          for kmi in android13-5.10 android13-5.15 android14-5.15 android15-6.6 android16-6.12 android17-6.18; do
+            sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-lkm.sh "$kmi" both
+          done
+
+      - name: Build KPatch, ksuinit, ksud, Manager and signed repack
+        shell: bash
+        env:
+          MILKSU_REQUIRE_FULL_MATRIX: ${{ inputs.kmi_scope == 'all' && '1' || '0' }}
+        run: |
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-kpatch.sh
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-host.sh
+          sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" bash tools/build-release.sh snapshot --source-ready
+          for stage in ksuinit ksud manager repack; do
+            sudo --preserve-env=MILKSU_SIGNING_PROFILE,MILKSU_REQUIRE_RELEASE_SIGNING,JAVA_HOME env MILKSU_ROOT="$GITHUB_WORKSPACE" MILKSU_CACHE="$MILKSU_CACHE" MILKSU_ABIS="$MILKSU_ABIS" MILKSU_REQUIRE_FULL_MATRIX="$MILKSU_REQUIRE_FULL_MATRIX" bash tools/build-release.sh "$stage"
+          done
+
+      - name: Make build products readable for artifact upload
+        shell: bash
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" out
+          sudo chmod -R a+rX out
+
+      - name: Publish to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: MilkSU build ${{ github.run_number }}
+          files: |
+            out/manager/*.apk
+            out/aarch64/*.ko
+
+      - name: Show build logs on failure
+        if: failure()
+        run: tail -200 out/build-logs/*.log 2>/dev/null || true

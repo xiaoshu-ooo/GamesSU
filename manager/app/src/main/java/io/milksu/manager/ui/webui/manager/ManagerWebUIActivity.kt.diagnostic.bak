@@ -1,0 +1,228 @@
+package io.milksu.manager.ui.webui.manager
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.graphics.Color
+import android.os.Bundle
+import android.util.Log
+import android.webkit.ConsoleMessage
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import io.milksu.manager.data.repository.SettingsRepositoryImpl
+import io.milksu.manager.ui.LocalUiMode
+import io.milksu.manager.ui.UiMode
+import io.milksu.manager.ui.theme.KernelSUTheme
+import io.milksu.manager.ui.theme.ThemeController
+import io.milksu.manager.ui.webui.WebUIState
+import io.milksu.manager.ui.webui.WebViewInterface
+
+private const val TAG = "GamesSUManagerWebUI"
+private const val MANAGER_PAGE = "file:///android_asset/webui/manager.html"
+// TEMPORARY DIAGNOSTIC: bypasses manager.html, root bridge, CSS assets and JS app code.
+
+/**
+ * Standalone management WebUI used as the disguise entry point.
+ * The page is packaged in the APK, so it is loaded directly from android_asset;
+ * no WebViewAssetLoader or synthetic HTTPS origin is needed here.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+class ManagerWebUIActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            val context = LocalContext.current
+            val settingsRepo = remember { SettingsRepositoryImpl() }
+            var appSettings by remember { mutableStateOf(ThemeController.getAppSettings()) }
+            var uiModeValue by remember { mutableStateOf(settingsRepo.uiMode) }
+            val uiMode = remember(uiModeValue) { UiMode.fromValue(uiModeValue) }
+
+            CompositionLocalProvider(LocalUiMode provides uiMode) {
+                KernelSUTheme(appSettings = appSettings, uiMode = uiMode) {
+                    ManagerContent(this)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManagerContent(activity: Activity) {
+    val state = remember { WebUIState().apply { modDir = "/data/adb/modules" } }
+
+    AndroidView(
+        factory = { context -> buildManagerWebView(context, state) },
+        modifier = Modifier.fillMaxSize(),
+    )
+
+    DisposableEffect(activity, state) {
+        onDispose { state.dispose(activity) }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun buildManagerWebView(context: Context, state: WebUIState): WebView {
+    val view = WebView(context)
+    // Keep a visible fallback color while the local HTML document is starting.
+    view.setBackgroundColor(Color.rgb(18, 13, 28))
+
+    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    WebView.setWebContentsDebuggingEnabled(prefs.getBoolean("enable_web_debugging", false))
+
+    view.settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        allowFileAccess = true
+        allowFileAccessFromFileURLs = true
+        allowContentAccess = true
+    }
+
+    view.webViewClient = object : WebViewClient() {
+        override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+            Log.d(TAG, "Loading manager page: $url")
+            super.onPageStarted(view, url, favicon)
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            Log.d(TAG, "Manager page loaded: $url")
+            super.onPageFinished(view, url)
+        }
+
+        override fun onReceivedError(
+            view: WebView,
+            request: WebResourceRequest,
+            error: WebResourceError,
+        ) {
+            super.onReceivedError(view, request, error)
+            if (!request.isForMainFrame) {
+                Log.w(TAG, "Resource load failed: ${request.url} (${error.errorCode}: ${error.description})")
+                return
+            }
+
+            Log.e(TAG, "Manager page load failed: ${request.url} (${error.errorCode}: ${error.description})")
+            val message = "${error.description} (code ${error.errorCode})"
+            val safeMessage = message
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+            val fallback = """
+                <!doctype html>
+                <html lang="zh-CN"><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width,initial-scale=1">
+                <style>
+                  body{margin:0;padding:28px;background:#120d1c;color:#fff;
+                    font:16px/1.6 sans-serif}
+                  main{max-width:560px;margin:12vh auto;padding:22px;
+                    border:1px solid #66566f;border-radius:18px;background:#ffffff12}
+                  h2{margin-top:0;color:#ff8fbe}code{overflow-wrap:anywhere;color:#ffd3e5}
+                </style>
+                <main><h2>管理 WebUI 加载失败</h2>
+                <p>本地页面未能正常打开，请检查 APK 是否完整打包了 webui/manager.html。</p>
+                <p><code>$safeMessage</code></p></main></html>
+            """.trimIndent()
+            view.loadDataWithBaseURL(null, fallback, "text/html", "UTF-8", null)
+        }
+    }
+
+    view.webChromeClient = object : WebChromeClient() {
+        override fun onJsAlert(
+            view: WebView?,
+            url: String?,
+            message: String?,
+            result: JsResult?,
+        ): Boolean {
+            if (message == null || result == null) return false
+            result.confirm()
+            return true
+        }
+
+        override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+            val text = "${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})"
+            when (consoleMessage.messageLevel()) {
+                ConsoleMessage.MessageLevel.ERROR -> Log.e(TAG, text)
+                ConsoleMessage.MessageLevel.WARNING -> Log.w(TAG, text)
+                else -> Log.d(TAG, text)
+            }
+            return true
+        }
+    }
+
+    // Isolated WebView rendering test. This deliberately does not load the
+    // manager page, background image, root bridge, or any application JavaScript.
+    // A visible result proves that the Activity/Compose/WebView drawing path works.
+    val diagnosticHtml = """
+        <!doctype html>
+        <html lang="zh-CN">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>
+            * { box-sizing: border-box; }
+            html, body { margin: 0; width: 100%; min-height: 100%; }
+            body {
+              min-height: 100vh; padding: 32px 22px; display: flex;
+              align-items: center; justify-content: center;
+              background: #542080; color: #fff;
+              font: 18px/1.5 sans-serif; text-align: center;
+            }
+            main { width: 100%; max-width: 480px; padding: 28px 20px;
+              border: 2px solid rgba(255,255,255,.65); border-radius: 22px;
+              background: #241334; }
+            h1 { font-size: 25px; margin: 0 0 14px; }
+            p { margin: 8px 0 20px; }
+            button { border: 0; border-radius: 14px; padding: 14px 24px;
+              background: #18a957; color: white; font-size: 18px; font-weight: 700; }
+          </style>
+        </head>
+        <body>
+          <main>
+            <h1>GamesSU WebUI TEST</h1>
+            <p>如果能看到紫色背景和此按钮，WebView 已成功绘制 HTML。</p>
+            <button onclick="document.getElementById('result').textContent='JavaScript 正常运行 ✓'">点击测试</button>
+            <p id="result">等待点击</p>
+          </main>
+        </body>
+        </html>
+    """.trimIndent()
+    Log.i(TAG, "Loading isolated WebView rendering diagnostic")
+    view.loadDataWithBaseURL(
+        "https://diagnostic.local/",
+        diagnosticHtml,
+        "text/html",
+        "UTF-8",
+        null,
+    )
+    return view
+
+    // Original manager WebUI wiring is intentionally retained below for the
+    // next step after this diagnostic identifies which layer is failing.
+    state.webView = view
+    view.addJavascriptInterface(WebViewInterface(state), "ksu")
+    view.addJavascriptInterface(ManagerWebUIInterface(), "ksu_manager")
+
+    // Do not install an HTTPS asset interceptor for a file:// page. Android's
+    // built-in asset loader resolves manager.html and its sibling bg.jpg directly.
+    view.loadUrl(MANAGER_PAGE)
+    return view
+}

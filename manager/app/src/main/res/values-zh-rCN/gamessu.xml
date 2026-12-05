@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 伪装 / 注入 -->
+    <string name="settings_disguise">伪装 / 注入</string>
+    <string name="settings_disguise_summary">隐藏管理器图标，并开放一个密码保护的 WebUI。拨 *#*#78#*#* 恢复。</string>
+    <string name="settings_disguise_pick_target">选择目标应用</string>
+    <string name="settings_disguise_target">目标应用</string>
+    <string name="settings_disguise_password">WebUI 密码</string>
+    <string name="settings_disguise_password_summary">默认 917813，用于解锁管理 WebUI。</string>
+    <string name="settings_disguise_password_prompt">输入 WebUI 密码</string>
+    <string name="settings_disguise_open_webui">打开管理 WebUI</string>
+    <string name="disguise_webui_title">GamesSU 管理器</string>
+    <string name="disguise_password_wrong">密码错误</string>
+    <string name="disguise_restored">管理器已恢复</string>
+
+    <!-- 内置文件管理器 -->
+    <string name="settings_builtin_manager">内置文件管理器</string>
+    <string name="settings_builtin_manager_summary">MT 风格管理器：查看、编辑并以 root 执行整个文件系统的文件。</string>
+    <string name="file_manager">文件管理器</string>
+    <string name="file_manager_execute">执行 (root)</string>
+    <string name="file_manager_edit">编辑</string>
+    <string name="file_manager_save">保存</string>
+    <string name="file_manager_rename">重命名</string>
+    <string name="file_manager_delete">删除</string>
+    <string name="file_manager_new_folder">新建文件夹</string>
+    <string name="file_manager_new_file">新建文件</string>
+    <string name="file_manager_name">名称</string>
+    <string name="file_manager_size">大小</string>
+    <string name="file_manager_modified">修改时间</string>
+    <string name="file_manager_permissions">权限</string>
+    <string name="file_manager_empty">空目录</string>
+    <string name="file_manager_parent">上级目录</string>
+    <string name="file_manager_root">根文件系统</string>
+    <string name="file_manager_read_failed">读取文件失败</string>
+    <string name="file_manager_saved">已保存</string>
+    <string name="file_manager_exec_failed">执行失败</string>
+
+    <!-- 隐藏应用模块 -->
+    <string name="settings_hide_app">隐藏应用</string>
+    <string name="settings_hide_app_summary">通过 youxiyc 模块隐藏应用。默认关闭。</string>
+    <string name="settings_hide_app_open_config">打开隐藏应用配置？</string>
+    <string name="settings_hide_app_open_config_msg">是否跳转到隐藏应用配置页面？</string>
+
+    <!-- 壁纸 -->
+    <string name="settings_wallpaper">壁纸</string>
+    <string name="settings_wallpaper_custom">自定义壁纸</string>
+    <string name="settings_wallpaper_work">工作壁纸</string>
+    <string name="settings_wallpaper_module">模块壁纸</string>
+    <string name="settings_wallpaper_module_single">模块壁纸（单个）</string>
+    <string name="settings_wallpaper_module_all">模块壁纸（全部）</string>
+    <string name="settings_wallpaper_pick">选择图片</string>
+    <string name="settings_wallpaper_reset">恢复默认</string>
+    <string name="settings_wallpaper_crop_hint">图片将被裁剪为固定尺寸。</string>
+    <string name="settings_wallpaper_module_empty">暂无可选择的已安装模块</string>
+
+    <!-- 液态玻璃 -->
+    <string name="settings_liquid_glass">液态玻璃</string>
+    <string name="settings_liquid_glass_summary">液态玻璃已全局应用。</string>
+</resources>

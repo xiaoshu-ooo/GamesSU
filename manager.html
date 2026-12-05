@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>GamesSU 管理器</title>
+<style>
+:root{--text:#fff;--muted:rgba(255,255,255,.62);--line:rgba(255,255,255,.18);--glass:rgba(255,255,255,.12);--glass2:rgba(255,255,255,.18);--accent:#ff7fb0;--danger:#ff5c6c;--ok:#4ddc8a;--r:20px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font:14px/1.5 -apple-system,"PingFang SC","Segoe UI",Roboto,sans-serif;color:var(--text)}
+body{background-image:url(bg.jpg),linear-gradient(135deg,#241835,#3a1f4d 50%,#120d1c);background-size:cover,cover;background-position:center,center;background-attachment:fixed,fixed;background-color:#120d1c}
+body::before{content:"";position:fixed;inset:0;background:linear-gradient(180deg,rgba(8,10,16,.28),rgba(8,10,16,.52));backdrop-filter:blur(2px);pointer-events:none;z-index:0}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:var(--r);backdrop-filter:blur(26px) saturate(1.7);-webkit-backdrop-filter:blur(26px) saturate(1.7);box-shadow:0 8px 30px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.22)}
+#app{position:relative;z-index:1;display:flex;flex-direction:column;height:100%;max-width:760px;margin:0 auto}
+header{padding:12px 14px 0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:8px}
+.brand{font-size:19px;font-weight:800;letter-spacing:.3px;text-shadow:0 2px 10px rgba(0,0,0,.4)}
+.brand small{font-size:10px;color:var(--muted);font-weight:500;margin-left:6px}
+.iconbtn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(18px);color:#fff;font-size:17px;cursor:pointer}
+.pathbar{display:flex;gap:8px;align-items:center;margin:8px 0}
+.pathbar input{flex:1;min-width:0;padding:11px 13px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.10);backdrop-filter:blur(18px);color:#fff;font:inherit}
+.pathbar button{padding:11px 14px;border-radius:13px;border:1px solid var(--line);background:var(--glass2);color:#fff;font-weight:600;backdrop-filter:blur(18px);cursor:pointer}
+main{flex:1;overflow:auto;padding:6px 14px 96px;-webkit-overflow-scrolling:touch}
+.pane{display:none}.pane.active{display:block}
+.toolbar{display:flex;gap:7px;overflow:auto;padding:4px 0 10px}
+.toolbar button{white-space:nowrap;font-size:12px;padding:8px 12px;border-radius:11px;border:1px solid var(--line);background:var(--glass);color:#fff;backdrop-filter:blur(16px);cursor:pointer}
+.list{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:rgba(255,255,255,.08);backdrop-filter:blur(24px) saturate(1.6)}
+.item{display:flex;align-items:center;gap:11px;padding:12px;border-bottom:1px solid rgba(255,255,255,.10);cursor:pointer}
+.item:last-child{border-bottom:0}.item:active{background:rgba(255,255,255,.14)}
+.ficon{width:38px;height:38px;border-radius:11px;background:rgba(255,255,255,.14);display:grid;place-items:center;font-size:19px;flex:none}
+.fmeta{min-width:0;flex:1}.fname{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:11px;color:var(--muted);margin-top:3px}
+.empty{text-align:center;padding:44px 16px;color:var(--muted)}
+nav{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(94vw,720px);z-index:5;display:flex;gap:6px;padding:8px;border-radius:26px;background:rgba(255,255,255,.12);border:1px solid var(--line);backdrop-filter:blur(28px) saturate(1.8);box-shadow:0 16px 40px rgba(0,0,0,.4)}
+nav button{flex:1;border:0;background:transparent;color:var(--muted);font-size:11px;padding:7px 2px;border-radius:18px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+nav button span{font-size:19px}nav button.active{color:var(--accent)}
+#lock{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px}
+#lock .box{width:min(360px,92vw);padding:22px;border-radius:22px;text-align:center}
+#lock input{width:100%;padding:13px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.12);color:#fff;font:inherit;margin:14px 0;text-align:center;letter-spacing:4px}
+.btn{padding:12px 16px;border-radius:13px;border:1px solid var(--line);background:var(--glass2);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.btn.primary{background:linear-gradient(135deg,#ff8fbe,#ff5fa2);border-color:transparent}.btn.danger{background:rgba(255,92,108,.9);border-color:transparent}
+.btn.block{width:100%}
+.sheet{position:fixed;inset:0;z-index:30;display:none;align-items:flex-end;background:rgba(0,0,0,.35)}
+.sheet.show{display:flex}
+.sheet .card{width:100%;max-height:86vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px;background:rgba(24,26,34,.72);border:1px solid var(--line);backdrop-filter:blur(30px) saturate(1.7)}
+.sheet h3{margin:0 0 12px}.sheet .row{display:flex;gap:8px}.sheet .row>*{flex:1}
+textarea,pre{width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;color:#e9eef7;padding:12px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap}
+textarea{min-height:240px;resize:vertical}
+input.field{width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.10);color:#fff;font:inherit;margin:6px 0}
+.badge{font-size:11px;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff}
+.badge.on{background:rgba(77,220,138,.28);color:#b7ffd2}.badge.off{background:rgba(255,92,108,.25);color:#ffc3c9}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:40;padding:10px 18px;border-radius:999px;background:rgba(20,22,30,.82);border:1px solid var(--line);backdrop-filter:blur(20px);font-size:13px;opacity:0;transition:.2s;pointer-events:none;max-width:90%}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="lock">
+  <div class="box glass">
+    <div style="font-size:34px">🔐</div>
+    <div class="brand" style="margin-top:6px">GamesSU 管理器</div>
+    <div class="sub">输入管理密码</div>
+    <input id="pwd" type="password" inputmode="numeric" placeholder="默认 917813">
+    <button class="btn primary block" onclick="unlock()">解锁</button>
+  </div>
+</div>
+
+<div id="app">
+  <header>
+    <div class="top">
+      <div class="brand">GamesSU <small>MANAGER</small></div>
+      <button class="iconbtn" id="refresh" title="刷新">↻</button>
+    </div>
+    <div class="pathbar" id="pathbar">
+      <button id="up" class="iconbtn">↑</button>
+      <input id="path" value="/" aria-label="路径">
+      <button id="go">前往</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="pane active" id="pane-files">
+      <div class="toolbar">
+        <button onclick="newItem('dir')">📁 新建文件夹</button>
+        <button onclick="newItem('file')">📄 新建文件</button>
+        <button onclick="goPath('/data/adb/modules')">🧩 模块目录</button>
+        <button onclick="goPath('/sdcard')">💾 sdcard</button>
+        <button onclick="goPath('/')">/ 根目录</button>
+      </div>
+      <div class="list" id="filelist"><div class="empty">加载中…</div></div>
+    </section>
+
+    <section class="pane" id="pane-modules">
+      <div class="toolbar"><button onclick="refreshModules()">↻ 刷新模块</button></div>
+      <div class="list" id="modulelist"><div class="empty">加载中…</div></div>
+    </section>
+
+    <section class="pane" id="pane-hide">
+      <div class="toolbar">
+        <input class="field" id="appfilter" placeholder="搜索应用" style="flex:1;margin:0">
+        <button onclick="saveHide()">保存</button>
+      </div>
+      <div class="list" id="applist"><div class="empty">加载中…</div></div>
+    </section>
+
+    <section class="pane" id="pane-settings">
+      <div class="glass" style="padding:16px">
+        <div style="font-weight:700;margin-bottom:10px">WebUI 密码</div>
+        <input class="field" id="newpwd" placeholder="新密码（默认 917813）">
+        <button class="btn primary block" onclick="savePwd()">修改密码</button>
+      </div>
+      <div class="glass" style="padding:16px;margin-top:12px">
+        <div style="font-weight:700;margin-bottom:6px">关于</div>
+        <div class="sub">GamesSU 管理 WebUI · 文件/模块/隐藏应用 · 通过 Root Shell 真实执行</div>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="active" data-tab="files" onclick="setTab('files')"><span>📁</span>文件</button>
+    <button data-tab="modules" onclick="setTab('modules')"><span>🧩</span>模块</button>
+    <button data-tab="hide" onclick="setTab('hide')"><span>🙈</span>隐藏</button>
+    <button data-tab="settings" onclick="setTab('settings')"><span>⚙️</span>设置</button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet"><div class="card"><h3 id="sheetTitle">操作</h3><div id="sheetBody"></div><div style="text-align:right;margin-top:12px"><button class="btn" onclick="closeSheet()">关闭</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+var currentPath='/';
+var hideSelected={};
+
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},1900)}
+function openSheet(title,html){document.getElementById('sheetTitle').textContent=title;document.getElementById('sheetBody').innerHTML=html;document.getElementById('sheet').classList.add('show')}
+function closeSheet(){document.getElementById('sheet').classList.remove('show')}
+function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML}
+function q(s){return "'"+String(s).replace(/'/g,"'\\''")+"'"}
+
+function exec(cmd,cb){var out='',code=0;try{out=ksu.exec(cmd)||''}catch(e){code=1;out=String(e)}if(cb)cb(code,out,'')}
+
+function unlock(){
+  var p=document.getElementById('pwd').value;
+  var ok=false;try{ok=ksu_manager.verifyPassword(p)}catch(e){ok=(p==='917813')}
+  if(!ok){toast('密码错误');return}
+  document.getElementById('lock').style.display='none';
+  refreshFiles();refreshModules();refreshHide();
+}
+function setTab(name){
+  document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('active',b.dataset.tab===name)});
+  document.querySelectorAll('.pane').forEach(function(p){p.classList.remove('active')});
+  document.getElementById('pane-'+name).classList.add('active');
+  document.getElementById('pathbar').style.display=(name==='files')?'flex':'none';
+}
+
+/* ---------- 文件管理（真实 root shell）---------- */
+function refreshFiles(){
+  var p=currentPath;
+  document.getElementById('path').value=p;
+  exec('ls -la '+q(p),function(code,out){
+    var box=document.getElementById('filelist');
+    if(code!==0){box.innerHTML='<div class="empty">无法读取目录<br><small>'+esc(out)+'</small></div>';return}
+    var lines=out.split('\n').filter(function(l){return l.trim()&&l.indexOf('total ')!==0});
+    if(!lines.length){box.innerHTML='<div class="empty">空目录</div>';return}
+    var html='<div class="list">';
+    lines.forEach(function(line){
+      var f=line.trim().split(/\s+/);
+      if(f.length<9)return;
+      var perms=f[0],isDir=perms.charAt(0)==='d';
+      var name=f.slice(8).join(' ');
+      if(name==='.'||name==='..')return;
+      var icon=isDir?'📁':(perms.indexOf('x')>=0?'⚡':'📄');
+      html+='<div class="item" onclick="openEntry('+JSON.stringify(name)+','+isDir+')">'+
+        '<div class="ficon">'+icon+'</div><div class="fmeta"><div class="fname">'+esc(name)+'</div>'+
+        '<div class="sub">'+esc(perms)+' · '+(isDir?'文件夹':f[4]+'B')+' · '+esc(f[5]+' '+f[6]+' '+f[7])+'</div></div></div>';
+    });
+    html+='</div>';
+    box.innerHTML=html;
+  });
+}
+function goPath(p){currentPath=p;refreshFiles()}
+function openEntry(name,isDir){
+  var path=currentPath==='/'?'/'+name:currentPath+'/'+name;
+  if(isDir){currentPath=path;refreshFiles();return}
+  exec('cat '+q(path),function(code,out){
+    if(code!==0){toast('读取失败');return}
+    openSheet(name,'<textarea id="editor">'+esc(out)+'</textarea>'+
+      '<div class="row" style="margin-top:10px"><button class="btn primary" onclick="saveFile('+JSON.stringify(path)+')">保存</button>'+
+      '<button class="btn" onclick="execFile('+JSON.stringify(path)+')">root 执行</button></div>');
+  });
+}
+function saveFile(path){
+  var content=document.getElementById('editor').value;
+  var b64=btoa(unescape(encodeURIComponent(content)));
+  exec('echo '+q(b64)+' | base64 -d > '+q(path),function(code){
+    if(code===0){toast('已保存');closeSheet()}else toast('保存失败');
+  });
+}
+function execFile(path){
+  exec('sh '+q(path)+' 2>&1',function(code,out,err){
+    openSheet('执行结果 (exit='+code+')','<pre>'+esc(out||err||'(无输出)')+'</pre>');
+  });
+}
+function newItem(kind){
+  openSheet(kind==='dir'?'新建文件夹':'新建文件','<input class="field" id="newname" placeholder="名称">'+
+    '<button class="btn primary block" onclick="doNew('+JSON.stringify(kind)+')">创建</button>');
+}
+function doNew(kind){
+  var n=document.getElementById('newname').value.trim();if(!n)return;
+  var p=currentPath==='/'?'/'+n:currentPath+'/'+n;
+  exec(kind==='dir'?'mkdir -p '+q(p):'touch '+q(p),function(code){
+    if(code===0){closeSheet();refreshFiles()}else toast('创建失败');
+  });
+}
+
+/* ---------- 模块 ---------- */
+function refreshModules(){
+  var data=[];try{data=JSON.parse(ksu_manager.listModules()||'[]')}catch(e){}
+  var box=document.getElementById('modulelist');
+  if(!data.length){box.innerHTML='<div class="empty">无模块</div>';return}
+  var html='<div class="list">';
+  data.forEach(function(m){
+    var on=(m.enabled===true||m.enabled==='true'||m.enabled===1);
+    html+='<div class="item"><div class="ficon">🧩</div><div class="fmeta"><div class="fname">'+esc(m.name||m.id)+'</div>'+
+      '<div class="sub">'+esc(m.version||'')+' • '+esc(m.author||'')+'</div></div>'+
+      '<span class="badge '+(on?'on':'off')+'">'+(on?'启用':'停用')+'</span>'+
+      '<button class="btn" style="margin-left:8px" onclick="toggleModule('+JSON.stringify(m.id)+','+(!on)+')">'+(on?'停用':'启用')+'</button></div>';
+  });
+  html+='</div>';box.innerHTML=html;
+}
+function toggleModule(id,en){try{ksu_manager.toggleModule(id,en)}catch(e){}refreshModules()}
+
+/* ---------- 隐藏应用 ---------- */
+function refreshHide(){
+  try{JSON.parse(ksu_manager.getHideApps()||'[]').forEach(function(p){hideSelected[p]=true})}catch(e){}
+  var apps=[];try{apps=JSON.parse(ksu_manager.listApps()||'[]')}catch(e){}
+  var q=(document.getElementById('appfilter').value||'').toLowerCase();
+  var box=document.getElementById('applist');
+  var html='<div class="list">';
+  apps.filter(function(a){return !q||(a.label||'').toLowerCase().indexOf(q)>=0||a.packageName.indexOf(q)>=0}).forEach(function(a){
+    html+='<div class="item"><input type="checkbox" '+(hideSelected[a.packageName]?'checked':'')+
+      ' onchange="hideSelected['+JSON.stringify(a.packageName)+']=this.checked">'+
+      '<div class="fmeta"><div class="fname">'+esc(a.label||a.packageName)+'</div><div class="sub">'+esc(a.packageName)+'</div></div></div>';
+  });
+  html+='</div>';box.innerHTML=html;
+}
+function saveHide(){
+  var list=Object.keys(hideSelected).filter(function(k){return hideSelected[k]});
+  var ok=false;try{ok=ksu_manager.setHideApps(JSON.stringify(list))}catch(e){}
+  toast(ok?'已保存':'保存失败');
+}
+
+/* ---------- 设置 ---------- */
+function savePwd(){
+  var v=document.getElementById('newpwd').value.trim();
+  if(!v)return;
+  try{ksu_manager.setPassword(v)}catch(e){}
+  toast('密码已修改');
+}
+
+document.getElementById('appfilter').addEventListener('input',refreshHide);
+document.getElementById('up').onclick=function(){if(currentPath!=='/'){var a=currentPath.split('/').filter(Boolean);a.pop();currentPath=a.length?'/'+a.join('/'):'/';refreshFiles()}};
+document.getElementById('go').onclick=function(){currentPath=document.getElementById('path').value.trim()||'/';refreshFiles()};
+document.getElementById('refresh').onclick=function(){refreshFiles();refreshModules();refreshHide()};
+document.getElementById('pwd').addEventListener('keydown',function(e){if(e.key==='Enter')unlock()});
+</script>
+</body>
+</html>
