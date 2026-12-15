@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GamesSU root tools -->
+    <string name="settings_builtin_manager">Built-in file manager</string>
+    <string name="settings_builtin_manager_summary">MT-style manager: view, edit, copy, zip and root-execute files across the whole filesystem.</string>
+    <string name="settings_sh_exec">One-tap sh</string>
+    <string name="settings_sh_exec_summary">Save multiple commands, run them with one tap and see the output.</string>
+    <string name="settings_guard">Protection center</string>
+    <string name="settings_guard_summary">Anti-hardbrick + temporary root protection + file scan</string>
+    <string name="settings_term">Terminal</string>
+    <string name="settings_term_summary">Interactive root shell, run and type at the same time like Termux.</string>
+    <string name="settings_disguise">Disguise / Inject</string>
+    <string name="settings_disguise_summary">Hide the manager icon and expose a password-protected WebUI. Restore with *#*#78#*#*.</string>
+    <string name="settings_disguise_password">WebUI password</string>
+    <string name="settings_disguise_password_summary">Default 917813, used to unlock the management WebUI.</string>
+    <string name="settings_disguise_open_webui">Open management WebUI</string>
+    <string name="settings_hide_app">Hide apps</string>
+    <string name="settings_hide_app_summary">Hide apps through the youxiyc module. Off by default.</string>
+    <string name="disguise_restored">Manager restored</string>
+    <string name="disguise_webui_title">GamesSU Manager</string>
+    <string name="disguise_password_wrong">Wrong password</string>
+
+    <!-- Liquid glass -->
+    <string name="settings_liquid_glass">Liquid glass</string>
+    <string name="settings_liquid_glass_summary">Apply the frosted liquid-glass surface globally (cards, bars and panels).</string>
+
+    <!-- Guard / manager labels -->
+    <string name="guard_title">Protection center</string>
+    <string name="guard_anti">Anti-hardbrick</string>
+    <string name="guard_root">Temporary root protection</string>
+    <string name="guard_scan">File scan</string>
+    <string name="guard_exempt">Scan exemptions</string>
+    <string name="file_manager_edit">Edit</string>
+    <string name="file_manager_save">Save</string>
+    <string name="file_manager_read_failed">Failed to read file</string>
+    <string name="file_manager_saved">Saved</string>
+    <string name="file_manager_exec_failed">Execution failed</string>
+</resources>

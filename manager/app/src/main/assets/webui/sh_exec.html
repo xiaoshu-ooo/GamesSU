@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>GamesSU 一键执行 sh</title>
+<link rel="stylesheet" href="app.css">
+<style>
+#app{padding-bottom:calc(var(--nav) + 70px + var(--safe-bottom))}
+#fab{position:fixed;right:18px;bottom:calc(var(--nav) + 18px + var(--safe-bottom));z-index:18;width:54px;height:54px;
+  border-radius:18px;border:0;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;
+  font-size:28px;line-height:1;box-shadow:0 12px 30px rgba(255,90,150,.4);cursor:pointer}
+.sh-item .fmeta{min-width:0}
+.sh-item .cmdline{font:11px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.sh-actions{display:flex;gap:6px;flex:none}
+.sh-actions .btn{padding:7px 9px;font-size:12px;border-radius:10px}
+.run-btn{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
+#runningBar{display:none;position:fixed;left:50%;bottom:calc(var(--nav) + 80px + var(--safe-bottom));transform:translateX(-50%);
+  z-index:30;padding:9px 16px;border-radius:999px;background:rgba(20,22,30,.9);border:1px solid var(--line);font-size:12px}
+#runningBar.show{display:block}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="top">
+      <div class="brand"><img src="icon.jpg" alt=""><span>一键执行 sh</span></div>
+      <button class="iconbtn" id="refreshBtn">↻</button>
+    </div>
+    <div class="toolbar">
+      <button id="addBtn">＋ 添加一键执行</button>
+      <button id="runAllBtn">▶ 全部运行</button>
+      <button id="importBtn">导入</button>
+      <button id="exportBtn">导出</button>
+    </div>
+    <div class="toolbar" style="font-size:12px;color:var(--muted)">
+      每项可保存多行命令，或一个脚本绝对路径。ELF 脚本会直接执行，不再做 sh 语法匹配。
+    </div>
+  </header>
+  <main>
+    <div class="list" id="list"><div class="empty">加载中…</div></div>
+    <div id="status" class="hint" style="margin-top:10px;color:var(--muted);font-size:12px"></div>
+  </main>
+</div>
+<button id="fab">＋</button>
+<div id="runningBar"><span class="spin"></span> 正在执行…</div>
+<nav>
+  <button onclick="location.href='file_manager.html'"><b>📁</b>文件</button>
+  <button class="active"><b>⚡</b>一键sh</button>
+  <button onclick="location.href='guard.html'"><b>🛡️</b>保护</button>
+  <button onclick="location.href='terminal.html'"><b>⌨️</b>终端</button>
+  <button onclick="location.href='disguise.html'"><b>🕶️</b>管理</button>
+</nav>
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = ksu_manager;
+  var S = {
+    items: GS.getPref('sh_items', []),
+    editing: -1,
+    running: false,
+    runAllQueue: null,
+    runAllInput: '',
+    runAllRoot: true
+  };
+  if (!Array.isArray(S.items)) S.items = [];
+
+  function save() {
+    GS.setPref('sh_items', S.items);
+    render();
+  }
+
+  function esc(s) { return GS.esc(s); }
+
+  function itemKind(cmd) {
+    var c = String(cmd || '').trim();
+    if (!c || c.indexOf('\n') >= 0 || /[\s|&;<>()$`]/.test(c)) return null;
+    if (c.charAt(0) !== '/') return null;
+    try {
+      var st = JSON.parse(K.stat(c) || '{}');
+      if (st.ok && !st.dir) return { path: c, elf: !!st.elf, size: st.size };
+    } catch (e) {}
+    return null;
+  }
+
+  function render() {
+    var box = document.getElementById('list');
+    if (!S.items.length) {
+      box.innerHTML = '<div class="empty">还没有一键执行项<br><br>点右下角 ＋ 添加命令或脚本路径</div>';
+      document.getElementById('status').textContent = '0 项';
+      return;
+    }
+    box.innerHTML = S.items.map(function (it, i) {
+      var kind = itemKind(it.cmd);
+      var badge = kind ? (kind.elf ? '<span class="badge off">ELF</span>' : '<span class="badge on">SH</span>')
+                       : '<span class="badge">CMD</span>';
+      var first = String(it.cmd || '').split('\n')[0];
+      return '<div class="item sh-item" data-idx="' + i + '">' +
+        '<div class="fi ' + (kind ? (kind.elf ? 'elf' : 'code') : 'code') + '"></div>' +
+        '<div class="fmeta"><div class="fname">' + esc(it.name || first) + '</div>' +
+        '<div class="cmdline">' + esc(first) + '</div></div>' + badge +
+        '<div class="sh-actions"><button class="btn run-btn" data-run="' + i + '">运行</button>' +
+        '<button class="btn" data-edit="' + i + '">改</button>' +
+        '<button class="btn" data-del="' + i + '">删</button></div></div>';
+    }).join('');
+    document.getElementById('status').textContent = S.items.length + ' 项 · 数据保存在本机 WebView localStorage';
+  }
+
+  function addSheet(idx) {
+    S.editing = idx == null ? -1 : idx;
+    var it = idx == null ? { name: '', cmd: '', root: true } : S.items[idx];
+    GS.sheet(idx == null ? '添加一键执行' : '编辑一键执行',
+      '<input class="field" id="shName" placeholder="名称" value="' + GS.attr(it.name || '') + '">' +
+      '<textarea class="field" id="shCmd" rows="6" spellcheck="false" placeholder="多行命令，例如&#10;echo hello&#10;id&#10;或脚本绝对路径 /sdcard/test.sh">' + esc(it.cmd || '') + '</textarea>' +
+      '<label class="row" style="margin-top:6px"><input type="checkbox" id="shRoot"' + (it.root !== false ? ' checked' : '') + '> 默认 Root 执行</label>' +
+      '<div class="row"><button class="btn" onclick="GS.closeSheet()">取消</button><button class="btn primary" id="shSave">保存</button></div>');
+    document.getElementById('shSave').onclick = function () {
+      var name = document.getElementById('shName').value.trim();
+      var cmd = document.getElementById('shCmd').value.trim();
+      if (!cmd) { GS.toast('命令不能为空'); return; }
+      var item = { name: name || cmd.split('\n')[0].slice(0, 40), cmd: cmd, root: document.getElementById('shRoot').checked };
+      if (S.editing >= 0) S.items[S.editing] = item; else S.items.push(item);
+      GS.closeSheet(); save();
+    };
+  }
+
+  function promptRun(idx) {
+    var it = S.items[idx];
+    if (!it) return;
+    var kind = itemKind(it.cmd);
+    GS.sheet('运行：' + (it.name || it.cmd), '<div class="sub">' + (kind ? (kind.elf ? 'ELF 可执行文件' : 'Shell 脚本') + '：' + esc(kind.path) : 'Shell 命令') + '</div>' +
+      '<input class="field" id="shInput" placeholder="交互输入（可空；例如 1）">' +
+      '<div class="row"><button class="btn" id="runRoot">Root 执行</button><button class="btn" id="runNormal">普通执行</button></div>' +
+      '<div class="hint" style="margin-top:8px;color:var(--muted);font-size:12px">脚本执行前只检测魔数判断 ELF，不做 sh 语法解析；ELF 与普通脚本都会走同一执行入口。</div>');
+    document.getElementById('runRoot').onclick = function () { GS.closeSheet(); runItem(idx, true); };
+    document.getElementById('runNormal').onclick = function () { GS.closeSheet(); runItem(idx, false); };
+  }
+
+  function showOutput(title) {
+    GS.sheet(title, '<pre id="shOutput"><span class="spin"></span> 执行中…</pre>' +
+      '<div class="row"><button class="btn" id="copyOut">复制输出</button><button class="btn primary" onclick="GS.closeSheet()">完成</button></div>');
+  }
+
+  function finishOutput(text) {
+    var pre = document.getElementById('shOutput');
+    if (pre) pre.textContent = text || '(无输出)';
+    var copy = document.getElementById('copyOut');
+    if (copy) copy.onclick = function () {
+      var t = (document.getElementById('shOutput') || {}).textContent || '';
+      try { K.copyText(t); GS.toast('已复制'); } catch (e) {}
+    };
+    document.getElementById('runningBar').classList.remove('show');
+    S.running = false;
+  }
+
+  function runItem(idx, useRoot) {
+    var it = S.items[idx];
+    if (!it || S.running) { if (S.running) GS.toast('正在执行，请稍候'); return; }
+    var kind = itemKind(it.cmd);
+    var input = (document.getElementById('shInput') || {}).value || '';
+    S.running = true;
+    document.getElementById('runningBar').classList.add('show');
+    showOutput('输出：' + (it.name || it.cmd.split('\n')[0]));
+    window.__shDone = function (text) {
+      finishOutput(text);
+      if (S.runAllQueue) setTimeout(runNextInQueue, 80);
+    };
+    try {
+      if (kind) {
+        K.executeAsync(kind.path, useRoot, input, '__shDone');
+      } else {
+        var cmd = it.cmd;
+        if (input !== '') cmd = "printf '%s\\n' " + GS.q(input) + " | { " + cmd + "\n}";
+        K.runCommandAsync(cmd, useRoot, '__shDone');
+      }
+    } catch (e) {
+      finishOutput('[GamesSU] ' + e);
+    }
+  }
+
+  function runNextInQueue() {
+    if (!S.runAllQueue || !S.runAllQueue.length) {
+      S.runAllQueue = null;
+      GS.toast('全部执行完成');
+      return;
+    }
+    var idx = S.runAllQueue.shift();
+    var it = S.items[idx];
+    if (!it) { runNextInQueue(); return; }
+    var kind = itemKind(it.cmd);
+    window.__shDone = function (text) {
+      S.lastAllOutput += '\n\n==== ' + (it.name || it.cmd) + ' ====\n' + text;
+      if (!S.runAllQueue.length) {
+        finishOutput(S.lastAllOutput);
+        S.runAllQueue = null;
+        GS.toast('全部执行完成');
+        return;
+      }
+      runNextInQueue();
+    };
+    try {
+      if (kind) K.executeAsync(kind.path, S.runAllRoot, S.runAllInput, '__shDone');
+      else {
+        var cmd = it.cmd;
+        if (S.runAllInput !== '') cmd = "printf '%s\\n' " + GS.q(S.runAllInput) + " | { " + cmd + "\n}";
+        K.runCommandAsync(cmd, S.runAllRoot, '__shDone');
+      }
+    } catch (e) { S.lastAllOutput += '\n[GamesSU] ' + e; runNextInQueue(); }
+  }
+
+  document.getElementById('runAllBtn').onclick = function () {
+    if (!S.items.length) { GS.toast('没有可运行项'); return; }
+    GS.sheet('全部运行', '<div class="sub">将按列表顺序执行 ' + S.items.length + ' 项。</div>' +
+      '<input class="field" id="allInput" placeholder="统一交互输入（可空）">' +
+      '<div class="row"><button class="btn primary" id="allRoot">Root 执行</button><button class="btn" id="allNormal">普通执行</button></div>');
+    function start(root) {
+      S.runAllRoot = root;
+      S.runAllInput = (document.getElementById('allInput') || {}).value || '';
+      S.lastAllOutput = '';
+      S.runAllQueue = S.items.map(function (_, i) { return i; });
+      S.running = true;
+      document.getElementById('runningBar').classList.add('show');
+      GS.closeSheet();
+      showOutput('全部输出');
+      runNextInQueue();
+    }
+    document.getElementById('allRoot').onclick = function () { start(true); };
+    document.getElementById('allNormal').onclick = function () { start(false); };
+  };
+
+  document.getElementById('list').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var it = e.target.closest('.item'); if (!it) return;
+    var idx = parseInt(it.dataset.idx, 10);
+    if (b.dataset.run != null) promptRun(idx);
+    else if (b.dataset.edit != null) addSheet(idx);
+    else if (b.dataset.del != null) {
+      GS.sheet('删除', '<div class="sub">删除「' + esc(S.items[idx].name || S.items[idx].cmd) + '」？</div>' +
+        '<div class="row"><button class="btn" onclick="GS.closeSheet()">取消</button><button class="btn danger" id="delOk">删除</button></div>');
+      document.getElementById('delOk').onclick = function () { S.items.splice(idx, 1); GS.closeSheet(); save(); };
+    }
+  });
+  document.getElementById('addBtn').onclick = function () { addSheet(-1); };
+  document.getElementById('fab').onclick = function () { addSheet(-1); };
+  document.getElementById('refreshBtn').onclick = function () { render(); };
+  document.getElementById('exportBtn').onclick = function () {
+    var text = JSON.stringify(S.items, null, 2);
+    GS.sheet('导出', '<div class="sub">复制下面的 JSON 保存：</div><textarea class="field" rows="8">' + esc(text) + '</textarea>' +
+      '<div class="row"><button class="btn primary" id="expCopy">复制</button></div>');
+    document.getElementById('expCopy').onclick = function () { try { K.copyText(text); GS.toast('已复制'); } catch (e) {} };
+  };
+  document.getElementById('importBtn').onclick = function () {
+    GS.sheet('导入', '<div class="sub">粘贴之前导出的 JSON：</div><textarea class="field" id="impText" rows="8"></textarea>' +
+      '<div class="row"><button class="btn primary" id="impOk">导入</button></div>');
+    document.getElementById('impOk').onclick = function () {
+      try {
+        var arr = JSON.parse(document.getElementById('impText').value);
+        if (!Array.isArray(arr)) throw new Error('不是数组');
+        S.items = S.items.concat(arr.filter(function (x) { return x && x.cmd; }));
+        GS.closeSheet(); save(); GS.toast('已导入 ' + arr.length + ' 项');
+      } catch (e) { GS.toast('JSON 格式错误'); }
+    };
+  };
+
+  render();
+})();
+</script>
+<script>
+// keep GS available from module scope
+</script>
+</body>
+</html>

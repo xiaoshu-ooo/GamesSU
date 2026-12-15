@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>GamesSU 文件管理器</title>
+<link rel="stylesheet" href="app.css">
+<style>
+#app{padding-bottom:calc(var(--nav) + 54px + var(--safe-bottom))}
+#actionBar{position:fixed;left:50%;bottom:calc(var(--nav) + 6px + var(--safe-bottom));transform:translateX(-50%);
+  width:min(96vw,860px);z-index:19;display:none;gap:6px;padding:6px;border-radius:18px;
+  background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(24px);flex-wrap:wrap}
+#actionBar.show{display:flex}
+#actionBar .btn{flex:1;min-width:58px;padding:8px 6px;font-size:12px;border-radius:11px}
+#fab{position:fixed;right:18px;bottom:calc(var(--nav) + 64px + var(--safe-bottom));z-index:18;width:54px;height:54px;
+  border-radius:18px;border:0;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;
+  font-size:28px;line-height:1;box-shadow:0 12px 30px rgba(255,90,150,.4);cursor:pointer}
+#fab.hidden{display:none}
+#crumbs{display:flex;gap:4px;overflow:auto;padding:2px 0 8px;scrollbar-width:none}
+#crumbs::-webkit-scrollbar{display:none}
+#crumbs button{white-space:nowrap;border:0;background:transparent;color:var(--muted);font:12px var(--mono);
+  padding:4px 6px;border-radius:8px;cursor:pointer}
+#crumbs button.cur{color:var(--text);font-weight:700}
+#crumbs span{color:var(--muted);padding:4px 0}
+#searchRow{display:none;gap:7px;padding-bottom:8px}
+#searchRow.show{display:flex}
+#searchRow input{flex:1;margin:0}
+#searchResults{display:none;margin-top:8px}
+#searchResults.show{display:block}
+#statusBar{font-size:11px;color:var(--muted);padding:8px 2px 0;display:flex;justify-content:space-between}
+#dragGhost{position:fixed;z-index:90;display:none;pointer-events:none;padding:8px 12px;border-radius:12px;
+  background:rgba(20,22,30,.9);border:1px solid var(--line);font-size:12px;color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#editor{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="top">
+      <div class="brand"><img src="icon.jpg" alt=""><span>文件管理器</span></div>
+      <div style="display:flex;gap:6px">
+        <button class="iconbtn" id="dualBtn" title="双窗口">◫</button>
+        <button class="iconbtn" id="refreshBtn" title="刷新">↻</button>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button id="upBtn">↑ 上级</button>
+      <button id="homeBtn">🏠 根</button>
+      <button id="searchBtn">🔍 搜索</button>
+      <button id="sortBtn">⇅ 排序</button>
+      <button id="hiddenBtn">👁 隐藏</button>
+      <button id="extBtn">.ext</button>
+      <button id="moreBtn">⋮ 更多</button>
+    </div>
+    <div id="crumbs"></div>
+    <div id="searchRow">
+      <input class="field" id="searchInput" placeholder="在当前目录递归搜索（模糊匹配）" autocomplete="off">
+      <button class="btn primary" id="searchGo">搜索</button>
+      <button class="btn ghost" id="searchCancel">取消</button>
+    </div>
+  </header>
+  <main>
+    <div id="dualWrap" class="dualpane"></div>
+    <div id="searchResults"></div>
+    <div id="statusBar"><span id="statusLeft">就绪</span><span id="statusRight"></span></div>
+  </main>
+</div>
+
+<div id="actionBar">
+  <button class="btn small" data-act="copy">复制</button>
+  <button class="btn small" data-act="cut">剪切</button>
+  <button class="btn small" data-act="paste">粘贴</button>
+  <button class="btn small" data-act="delete">删除</button>
+  <button class="btn small" data-act="rename">重命名</button>
+  <button class="btn small" data-act="share">分享</button>
+  <button class="btn small" data-act="more">更多</button>
+</div>
+<button id="fab" title="新建">＋</button>
+<div id="dragGhost"></div>
+
+<nav>
+  <button onclick="go('/')"><b>🏠</b>根目录</button>
+  <button onclick="go('/sdcard')"><b>📁</b>存储</button>
+  <button onclick="go('/data/adb/modules')"><b>🧩</b>模块</button>
+  <button onclick="go('/data/data')"><b>🔒</b>data</button>
+  <button id="navPaste" onclick="pasteHere()"><b>📋</b>粘贴</button>
+</nav>
+
+<div class="editor-wrap" id="editor">
+  <div class="editor-bar">
+    <button class="btn small ghost" id="edClose">返回</button>
+    <div class="name" id="edName"></div>
+    <button class="btn small" id="edExec">执行</button>
+    <button class="btn small primary" id="edSave">保存</button>
+  </div>
+  <div class="editor-body" id="edBody">
+    <pre id="hl"></pre>
+    <textarea id="ed" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var K = ksu_manager;
+  var esc = GS.esc, q = GS.q;
+  var S = {
+    panes: [
+      { path: '/sdcard', entries: [], selected: new Set(), loading: false },
+      { path: '/', entries: [], selected: new Set(), loading: false }
+    ],
+    active: 0,
+    dual: GS.getPref('fm_dual', false),
+    sort: GS.getPref('fm_sort', 'name'),
+    desc: GS.getPref('fm_desc', false),
+    showHidden: GS.getPref('fm_hidden', false),
+    showExt: GS.getPref('fm_ext', true),
+    dragMode: GS.getPref('fm_drag', false),
+    clipboard: GS.getPref('fm_clip', null),
+    searchRoot: '/', searchActive: false, searchToken: 0,
+    editorPath: '', editorReadOnly: false, highlight: true
+  };
+
+  function pane(i) { return S.panes[i]; }
+  function activePane() { return S.panes[S.active]; }
+  function selectedPaths(i) { return Array.from(pane(i).selected).map(function (n) { return GS.join(pane(i).path, n); }); }
+  function hasSelection() { return S.panes.some(function (p) { return p.selected.size > 0; }); }
+  function selectedPaneIndex() {
+    for (var i = 0; i < S.panes.length; i++) if (S.panes[i].selected.size > 0) return i;
+    return S.active;
+  }
+  function displayName(name) {
+    if (S.showExt) return name;
+    var i = name.lastIndexOf('.');
+    return i > 0 ? name.slice(0, i) : name;
+  }
+
+  /* ---------- layout ---------- */
+  function buildPanes() {
+    var wrap = document.getElementById('dualWrap');
+    wrap.innerHTML = '';
+    wrap.classList.toggle('single', !S.dual);
+    var count = S.dual ? 2 : 1;
+    for (var i = 0; i < count; i++) {
+      (function (idx) {
+        var el = document.createElement('div');
+        el.className = 'pane' + (S.active === idx ? ' active' : '');
+        el.id = 'pane' + idx;
+        el.innerHTML = '<div class="pane-head"><span class="path" data-pane="' + idx + '"></span>' +
+          '<span class="badge" data-count="' + idx + '"></span></div><div class="pane-list" data-list="' + idx + '"></div>';
+        wrap.appendChild(el);
+        el.addEventListener('click', function (e) {
+          var pathEl = e.target.closest('[data-pane]');
+          if (pathEl) { S.active = idx; refresh(idx); updateChrome(); return; }
+          var item = e.target.closest('.item');
+          if (item && item.closest('.pane').id === 'pane' + idx) {
+            selectPane(idx);
+            handleTap(idx, item);
+          }
+        });
+        el.addEventListener('pointerdown', function (e) {
+          var item = e.target.closest('.item');
+          if (!item || item.closest('.pane').id !== 'pane' + idx) return;
+          beginPress(e, idx, item);
+        });
+        el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      })(i);
+    }
+    if (S.dual && S.active >= 2) S.active = 0;
+    updateChrome();
+  }
+
+  function selectPane(idx) {
+    if (S.active !== idx) { S.active = idx; updateChrome(); }
+  }
+
+  function updateChrome() {
+    var count = S.dual ? 2 : 1;
+    for (var i = 0; i < count; i++) {
+      var el = document.getElementById('pane' + i);
+      if (el) el.classList.toggle('active', S.active === i);
+    }
+    document.getElementById('dualBtn').classList.toggle('chip', S.dual);
+    document.getElementById('hiddenBtn').classList.toggle('chip', S.showHidden);
+    document.getElementById('extBtn').classList.toggle('chip', S.showExt);
+    document.getElementById('sortBtn').textContent = '⇅ ' + ({ name: '名称', size: '大小', time: '时间', type: '类型' }[S.sort] || '名称') + (S.desc ? '↓' : '↑');
+    document.getElementById('actionBar').classList.toggle('show', hasSelection());
+    document.getElementById('fab').classList.toggle('hidden', hasSelection() || S.searchActive);
+    renderCrumbs();
+    updateStatus();
+  }
+
+  function renderCrumbs() {
+    var p = S.dual ? activePane().path : pane(0).path;
+    var parts = p.split('/').filter(Boolean);
+    var html = '<button data-go="/">/</button>';
+    var acc = '';
+    parts.forEach(function (part) {
+      acc += '/' + part;
+      html += '<span>›</span><button data-go="' + GS.attr(acc) + '"' + (acc === p ? ' class="cur"' : '') + '>' + esc(part) + '</button>';
+    });
+    var box = document.getElementById('crumbs');
+    box.innerHTML = html;
+  }
+  document.getElementById('crumbs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-go]');
+    if (b) go(b.dataset.go);
+  });
+
+  function updateStatus() {
+    var p = S.dual ? activePane() : pane(0);
+    var n = p.entries.length, sel = 0;
+    S.panes.forEach(function (x) { sel += x.selected.size; });
+    document.getElementById('statusLeft').textContent = n + ' 项' + (sel ? ' · 已选 ' + sel : '') + (S.dual ? ' · 窗口 ' + (S.active + 1) : '');
+    var clip = S.clipboard;
+    document.getElementById('statusRight').textContent = clip && clip.paths ? (clip.op === 'cut' ? '待移动 ' : '待复制 ') + clip.paths.length : '';
+    document.getElementById('navPaste').style.opacity = (clip && clip.paths && clip.paths.length) ? '1' : '.45';
+  }
+
+  /* ---------- loading ---------- */
+  function refresh(idx) {
+    var p = pane(idx), el = document.querySelector('[data-list="' + idx + '"]');
+    if (!el) return;
+    p.loading = true;
+    el.innerHTML = GS.spinner('读取 ' + p.path);
+    setTimeout(function () {
+      var data = [];
+      try { data = JSON.parse(K.list(p.path, S.showHidden, S.sort, S.desc) || '[]'); } catch (e) { data = []; }
+      p.entries = Array.isArray(data) ? data : [];
+      p.loading = false;
+      // Drop selections for entries that disappeared.
+      var names = {};
+      p.entries.forEach(function (x) { names[x.name] = true; });
+      Array.from(p.selected).forEach(function (n) { if (!names[n]) p.selected.delete(n); });
+      renderPane(idx);
+      updateChrome();
+    }, 10);
+  }
+
+  function refreshBoth() { refresh(0); if (S.dual) refresh(1); }
+
+  function renderPane(idx) {
+    var p = pane(idx);
+    var el = document.querySelector('[data-list="' + idx + '"]');
+    if (!el) return;
+    document.querySelector('[data-pane="' + idx + '"]').textContent = p.path;
+    var countEl = document.querySelector('[data-count="' + idx + '"]');
+    if (countEl) countEl.textContent = p.entries.length + ' 项';
+    if (!p.entries.length) { el.innerHTML = '<div class="empty">空目录或无法读取</div>'; return; }
+    el.innerHTML = p.entries.map(function (e) {
+      var path = GS.join(p.path, e.name);
+      var isElf = false;
+      var icon = GS.iconClass(e.name, e.dir);
+      var sub = e.dir ? '文件夹' : GS.fmtSize(e.size);
+      if (e.perms) sub += ' · ' + e.perms;
+      if (e.modified) sub += ' · ' + e.modified;
+      return '<div class="item' + (p.selected.has(e.name) ? ' selected' : '') + '" ' +
+        'data-name="' + GS.attr(e.name) + '" data-dir="' + (e.dir ? '1' : '0') + '" data-path="' + GS.attr(path) + '" ' +
+        'data-size="' + (e.size == null ? -1 : e.size) + '">' +
+        GS.iconHtml(e.name, e.dir, icon) +
+        '<div class="fmeta"><div class="fname">' + esc(displayName(e.name)) + '</div>' +
+        '<div class="sub">' + esc(sub) + '</div></div>' +
+        (e.dir ? '<span class="badge">›</span>' : '') + '</div>';
+    }).join('');
+  }
+
+  /* ---------- navigation ---------- */
+  function go(path, idx) {
+    idx = idx == null ? S.active : idx;
+    S.searchActive = false;
+    document.getElementById('searchRow').classList.remove('show');
+    document.getElementById('searchResults').classList.remove('show');
+    S.panes[idx].path = path || '/';
+    S.panes[idx].selected.clear();
+    refresh(idx);
+    updateChrome();
+    closeEditor();
+  }
+  window.go = go;
+
+  function enterDir(idx, name) {
+    go(GS.join(S.panes[idx].path, name), idx);
+  }
+
+  /* ---------- selection & press ---------- */
+  var pressTimer = null, pressInfo = null, lastTouch = 0, suppressClick = false;
+
+  function beginPress(e, idx, item) {
+    clearTimeout(pressTimer);
+    pressInfo = { idx: idx, item: item, x: e.clientX, y: e.clientY, dragging: false, started: Date.now() };
+    if (S.dragMode) { startDrag(e, idx, item); return; }
+    pressTimer = setTimeout(function () {
+      if (!pressInfo) return;
+      pressInfo.long = true;
+      suppressClick = true;
+      setTimeout(function () { suppressClick = false; }, 700);
+      var name = item.dataset.name;
+      S.panes[idx].selected.add(name);
+      renderPane(idx); updateChrome();
+      openItemMenu(idx, name, true);
+    }, 460);
+  }
+
+  function handleTap(idx, item) {
+    if (suppressClick) return;
+    if (Date.now() - lastTouch < 250) return;
+    lastTouch = Date.now();
+    var name = item.dataset.name, isDir = item.dataset.dir === '1';
+    clearTimeout(pressTimer);
+    if (!pressInfo || Date.now() - pressInfo.started > 460) { /* long press already handled */ }
+    if (S.panes[idx].selected.size > 0) {
+      if (isDir && S.panes[idx].selected.has(name) && S.panes[idx].selected.size === 1) {
+        S.panes[idx].selected.clear();
+        enterDir(idx, name);
+        return;
+      }
+      if (S.panes[idx].selected.has(name)) S.panes[idx].selected.delete(name);
+      else S.panes[idx].selected.add(name);
+      renderPane(idx); updateChrome();
+      return;
+    }
+    if (isDir) enterDir(idx, name);
+    else openFileSystem(idx, name);
+  }
+
+  function openFileSystem(idx, name) {
+    var path = GS.join(S.panes[idx].path, name);
+    var ext = name.split('.').pop().toLowerCase();
+    var ok = false;
+    if (/^(sh|bash|zsh|ash|rc)$/.test(ext)) {
+      // Scripts: offer actions instead of blindly opening in an editor viewer.
+      openItemMenu(idx, name, false);
+      return;
+    }
+    try { ok = K.openFile(path); } catch (e) {}
+    if (!ok) GS.toast('无法打开');
+  }
+
+  function openItemMenu(idx, name, fromLongPress) {
+    var p = pane(idx);
+    var path = GS.join(p.path, name);
+    var entry = p.entries.filter(function (e) { return e.name === name; })[0] || { name: name, dir: false };
+    var isDir = !!entry.dir;
+    var isSh = /\.(sh|bash|zsh|ash|rc)$/i.test(name);
+    var html = '<div class="sub" style="word-break:break-all">' + esc(path) + '</div><div class="menu">';
+    if (!isDir) {
+      html += '<button class="btn primary" data-mm="edit">编辑 / 查看</button>';
+      html += '<button class="btn" data-mm="open">用其他应用打开</button>';
+      html += '<button class="btn" data-mm="exec">Root 执行</button>';
+      html += '<button class="btn" data-mm="exec-noroot">普通执行</button>';
+      if (/\.(zip|apk|jar|tar|gz|7z|rar)$/i.test(name)) {
+        html += '<button class="btn" data-mm="unzip">解压到当前目录</button>';
+        if (/\.apk$/i.test(name)) html += '<button class="btn" data-mm="install">安装 APK</button>';
+      }
+    } else {
+      html += '<button class="btn primary" data-mm="open">打开目录</button>';
+    }
+    html += '<button class="btn" data-mm="rename">重命名</button>';
+    html += '<button class="btn" data-mm="copy">复制</button>';
+    html += '<button class="btn" data-mm="cut">剪切</button>';
+    html += '<button class="btn" data-mm="delete">删除</button>';
+    html += '<button class="btn" data-mm="share">分享</button>';
+    html += '<button class="btn" data-mm="zip">压缩为 ZIP</button>';
+    html += '<button class="btn" data-mm="props">属性</button>';
+    html += '</div>';
+    GS.sheet(name, html);
+    var body = document.getElementById('sheetBody');
+    body.onclick = function (e) {
+      var b = e.target.closest('[data-mm]'); if (!b) return;
+      var act = b.dataset.mm;
+      GS.closeSheet();
+      if (act === 'edit') openEditor(path, name);
+      else if (act === 'open') { if (isDir) enterDir(idx, name); else if (!K.openFile(path)) GS.toast('无法打开'); }
+      else if (act === 'exec') runFile(path, name, true);
+      else if (act === 'exec-noroot') runFile(path, name, false);
+      else if (act === 'unzip') doUnzip(path, idx);
+      else if (act === 'install') { if (!K.openFile(path)) GS.toast('无法打开'); }
+      else if (act === 'rename') renameItem(idx, name);
+      else if (act === 'copy') { setClipboard('copy', [path]); }
+      else if (act === 'cut') { setClipboard('cut', [path]); }
+      else if (act === 'delete') deleteItems([path]);
+      else if (act === 'share') { if (!K.shareFile(path)) GS.toast('分享失败'); }
+      else if (act === 'zip') zipSelected([path], idx);
+      else if (act === 'props') showProps(path);
+    };
+  }
+
+  /* ---------- drag & drop ---------- */
+  var drag = null;
+  function startDrag(e, idx, item) {
+    if (S.dragMode !== true) return;
+    drag = {
+      idx: idx, name: item.dataset.name,
+      x: e.clientX, y: e.clientY, target: null,
+      ghost: document.getElementById('dragGhost')
+    };
+    drag.ghost.textContent = '拖动：' + item.dataset.name;
+    drag.ghost.style.display = 'block';
+    moveDrag(e);
+    try { item.setPointerCapture(e.pointerId); } catch (x) {}
+  }
+  function moveDrag(e) {
+    if (!drag) return;
+    drag.ghost.style.left = (e.clientX + 12) + 'px';
+    drag.ghost.style.top = (e.clientY - 30) + 'px';
+    document.querySelectorAll('.item.drop-target').forEach(function (x) { x.classList.remove('drop-target'); });
+    var el = document.elementFromPoint(e.clientX, e.clientY);
+    // elementFromPoint sees the ghost, hide it first.
+    if (el && el.closest) el = el.closest('.item');
+    if (el && el.closest('.pane') && el.dataset.name !== drag.name) {
+      el.classList.add('drop-target'); drag.target = el;
+    } else { drag.target = null; }
+  }
+  document.addEventListener('pointermove', function (e) {
+    if (pressInfo && pressTimer) {
+      var dx = Math.abs(e.clientX - pressInfo.x), dy = Math.abs(e.clientY - pressInfo.y);
+      if (dx + dy > 10) { clearTimeout(pressTimer); pressTimer = null; }
+    }
+    if (drag) { e.preventDefault(); moveDrag(e); }
+  }, { passive: false });
+  document.addEventListener('pointerup', function (e) {
+    clearTimeout(pressTimer); pressTimer = null;
+    if (drag) {
+      var d = drag; drag = null;
+      d.ghost.style.display = 'none';
+      document.querySelectorAll('.item.drop-target').forEach(function (x) { x.classList.remove('drop-target'); });
+      if (d.target) dropItem(d, d.target);
+      pressInfo = null;
+      return;
+    }
+    pressInfo = null;
+  });
+  document.addEventListener('pointercancel', function () {
+    clearTimeout(pressTimer); pressTimer = null;
+    if (drag) { drag.ghost.style.display = 'none'; drag = null; }
+    pressInfo = null;
+  });
+
+  function dropItem(d, targetEl) {
+    var targetName = targetEl.dataset.name;
+    var targetDir = targetEl.dataset.dir === '1';
+    var parts = targetEl.dataset.path.split('/').filter(Boolean);
+    parts.pop();
+    var parent = '/' + parts.join('/');
+    var targetPath = targetEl.dataset.path;
+    var from = GS.join(S.panes[d.idx].path, d.name);
+    var dragged = d.name;
+    if (targetPath === from || targetPath.indexOf(from + '/') === 0) { GS.toast('不能移动到自身'); return; }
+    if (targetDir) {
+      var ok = K.copyPaths(JSON.stringify([from]), targetPath, true);
+      GS.toast(ok ? '已移动到 ' + targetName : '移动失败');
+      setTimeout(refreshBoth, 80);
+    } else {
+      // File dropped on another file: merge both into a new folder named after the target.
+      var base = targetName;
+      var dot = base.lastIndexOf('.');
+      if (dot > 0) base = base.slice(0, dot);
+      var folder = GS.join(parent, base);
+      if (!K.mkdir(folder)) { GS.toast('创建合并文件夹失败'); return; }
+      var ok1 = K.copyPaths(JSON.stringify([targetPath]), folder, true);
+      var ok2 = from === targetPath ? true : K.copyPaths(JSON.stringify([from]), folder, true);
+      GS.toast(ok1 && ok2 ? '已合并到文件夹 ' + base : '合并失败');
+      setTimeout(refreshBoth, 80);
+    }
+  }
+
+  /* ---------- clipboard / actions ---------- */
+  function setClipboard(op, paths) {
+    S.clipboard = { op: op, paths: paths.filter(Boolean) };
+    GS.setPref('fm_clip', S.clipboard);
+    GS.toast((op === 'cut' ? '已剪切 ' : '已复制 ') + S.clipboard.paths.length + ' 项');
+    updateChrome();
+  }
+  function pasteHere() { pasteTo(S.active); }
+  window.pasteHere = pasteHere;
+  function pasteTo(idx) {
+    var clip = S.clipboard;
+    if (!clip || !clip.paths || !clip.paths.length) { GS.toast('剪贴板为空'); return; }
+    var dest = S.panes[idx].path;
+    var move = clip.op === 'cut';
+    var ok = K.copyPaths(JSON.stringify(clip.paths), dest, move);
+    if (ok) {
+      GS.toast(move ? '已移动到当前目录' : '已粘贴到当前目录');
+      if (move) { S.clipboard = null; GS.setPref('fm_clip', null); }
+      setTimeout(refreshBoth, 80);
+      updateChrome();
+    } else { GS.toast('粘贴失败（目标只读或权限不足）'); }
+  }
+
+  function deleteItems(paths) {
+    if (!paths.length) return;
+    GS.sheet('删除', '<div class="sub">将永久删除 ' + paths.length + ' 项：</div><pre>' + esc(paths.join('\n')) + '</pre>' +
+      '<div class="row"><button class="btn" id="delCancel">取消</button><button class="btn danger" id="delOk">删除</button></div>');
+    document.getElementById('delCancel').onclick = GS.closeSheet;
+    document.getElementById('delOk').onclick = function () {
+      var ok = K.deletePaths(JSON.stringify(paths));
+      GS.closeSheet();
+      GS.toast(ok ? '已删除' : '部分删除失败');
+      S.panes.forEach(function (p) { p.selected.clear(); });
+      setTimeout(refreshBoth, 60);
+    };
+  }
+
+  function renameItem(idx, name) {
+    var old = GS.join(S.panes[idx].path, name);
+    GS.sheet('重命名', '<input class="field" id="rnInput" value="' + GS.attr(displayName(name)) + '" placeholder="新名称">' +
+      '<div class="row"><button class="btn" onclick="GS.closeSheet()">取消</button><button class="btn primary" id="rnOk">确定</button></div>');
+    document.getElementById('rnOk').onclick = function () {
+      var v = document.getElementById('rnInput').value.trim();
+      if (!v) { GS.toast('名称不能为空'); return; }
+      var ok = K.renamePath(old, v);
+      GS.closeSheet();
+      GS.toast(ok ? '已重命名' : '重命名失败');
+      S.panes[idx].selected.clear();
+      setTimeout(refreshBoth, 60);
+    };
+  }
+
+  function zipSelected(paths, idx) {
+    var base = paths.length === 1 ? GS.basename(paths[0]) : 'archive';
+    var dest = GS.join(S.panes[idx].path, base.replace(/\.[^.]+$/, '') + '.zip');
+    GS.sheet('压缩为 ZIP', '<div class="sub">' + paths.length + ' 项 →</div><input class="field" id="zipDest" value="' + GS.attr(dest) + '">' +
+      '<div class="row"><button class="btn" onclick="GS.closeSheet()">取消</button><button class="btn primary" id="zipOk">压缩</button></div>');
+    document.getElementById('zipOk').onclick = function () {
+      var out = document.getElementById('zipDest').value.trim();
+      if (!out) return;
+      var ok = K.zipPaths(JSON.stringify(paths), out);
+      GS.closeSheet();
+      GS.toast(ok ? '已生成 ' + out : '压缩失败');
+      setTimeout(refreshBoth, 80);
+    };
+  }
+
+  function doUnzip(path, idx) {
+    var dest = S.panes[idx].path;
+    GS.toast('解压中…');
+    var ok = K.unzipTo(path, dest);
+    GS.toast(ok ? '已解压到 ' + dest : '解压失败');
+    setTimeout(refreshBoth, 100);
+  }
+
+  function showProps(path) {
+    var st = {};
+    try { st = JSON.parse(K.stat(path) || '{}'); } catch (e) {}
+    if (!st.ok) { GS.toast('无法读取属性'); return; }
+    var rows = [
+      ['路径', st.path], ['名称', st.name], ['类型', st.dir ? '文件夹' : (st.elf ? 'ELF 可执行文件' : '文件')],
+      ['大小', GS.fmtSize(st.size) + (st.du ? ' (' + st.du + ')' : '')], ['权限', st.perms],
+      ['所有者', (st.owner || '') + ':' + (st.group || '')], ['修改时间', st.modified],
+      ['符号链接', st.link || '—']
+    ];
+    var h = '<div class="list">' + rows.map(function (r) {
+      return '<div class="item"><div class="fmeta"><div class="sub">' + esc(r[0]) + '</div><div class="fname" style="white-space:normal">' + esc(r[1] || '—') + '</div></div></div>';
+    }).join('') + '</div>';
+    h += '<div class="row"><input class="field" id="permInput" placeholder="chmod，例如 755" value="' + esc((st.perms || '').replace(/[^0-7].*$/, '')) + '">' +
+      '<button class="btn" id="permOk">改权限</button></div>';
+    GS.sheet('属性', h);
+    document.getElementById('permOk').onclick = function () {
+      var mode = document.getElementById('permInput').value.trim();
+      if (!/^[0-7]{3,4}$/.test(mode)) { GS.toast('权限格式如 644 / 755'); return; }
+      var ok = K.setPermissions(path, mode); GS.toast(ok ? '权限已修改' : '修改失败');
+      setTimeout(refreshBoth, 60);
+    };
+  }
+
+  /* ---------- new / more ---------- */
+  function newItem(kind) {
+    var idx = S.active;
+    GS.sheet(kind === 'dir' ? '新建文件夹' : '新建文件',
+      '<input class="field" id="newName" placeholder="名称">' +
+      '<div class="row"><button class="btn" onclick="GS.closeSheet()">取消</button><button class="btn primary" id="newOk">创建</button></div>');
+    document.getElementById('newOk').onclick = function () {
+      var name = document.getElementById('newName').value.trim();
+      if (!name || name.indexOf('/') >= 0) { GS.toast('请输入合法名称'); return; }
+      var path = GS.join(S.panes[idx].path, name);
+      var ok = kind === 'dir' ? K.mkdir(path) : K.createFile(path);
+      GS.closeSheet();
+      GS.toast(ok ? '已创建' : '创建失败');
+      // Stay in the current directory (do not navigate to the parent).
+      setTimeout(function () { refresh(idx); }, 50);
+    };
+  }
+
+  function showMore() {
+    var h = '<div class="menu">' +
+      '<button class="btn" data-more="sort-name">按名称</button>' +
+      '<button class="btn" data-more="sort-size">按大小</button>' +
+      '<button class="btn" data-more="sort-time">按时间</button>' +
+      '<button class="btn" data-more="sort-type">按类型</button>' +
+      '<button class="btn" data-more="reverse">反转排序</button>' +
+      '<button class="btn" data-more="hidden">' + (S.showHidden ? '隐藏隐藏文件' : '显示隐藏文件') + '</button>' +
+      '<button class="btn" data-more="ext">' + (S.showExt ? '隐藏后缀名' : '显示后缀名') + '</button>' +
+      '<button class="btn" data-more="drag">' + (S.dragMode ? '关闭拖拽模式' : '开启拖拽模式') + '</button>' +
+      '<button class="btn" data-more="selectall">全选当前</button>' +
+      '<button class="btn" data-more="newdir">新建文件夹</button>' +
+      '<button class="btn" data-more="newfile">新建文件</button>' +
+      '<button class="btn" data-more="swap">交换双窗口</button>' +
+      '</div><div class="sub" style="margin-top:10px">拖拽模式：长按拖动文件到文件夹移动；拖到文件上会自动合并成文件夹。</div>';
+    GS.sheet('更多', h);
+    document.getElementById('sheetBody').onclick = function (e) {
+      var b = e.target.closest('[data-more]'); if (!b) return;
+      var act = b.dataset.more; GS.closeSheet();
+      if (act.indexOf('sort-') === 0) { S.sort = act.slice(5); GS.setPref('fm_sort', S.sort); }
+      else if (act === 'reverse') { S.desc = !S.desc; GS.setPref('fm_desc', S.desc); }
+      else if (act === 'hidden') { S.showHidden = !S.showHidden; GS.setPref('fm_hidden', S.showHidden); }
+      else if (act === 'ext') { S.showExt = !S.showExt; GS.setPref('fm_ext', S.showExt); renderPane(0); if (S.dual) renderPane(1); updateChrome(); return; }
+      else if (act === 'drag') { S.dragMode = !S.dragMode; GS.setPref('fm_drag', S.dragMode); GS.toast(S.dragMode ? '拖拽模式已开启' : '拖拽模式已关闭'); return; }
+      else if (act === 'selectall') { pane(S.active).entries.forEach(function (e) { pane(S.active).selected.add(e.name); }); renderPane(S.active); updateChrome(); return; }
+      else if (act === 'newdir') { newItem('dir'); return; }
+      else if (act === 'newfile') { newItem('file'); return; }
+      else if (act === 'swap') { if (S.dual) { var t = S.panes[0].path; S.panes[0].path = S.panes[1].path; S.panes[1].path = t; refreshBoth(); updateChrome(); } return; }
+      refreshBoth(); updateChrome();
+    };
+  }
+
+  /* ---------- search (async, never blocks the WebView) ---------- */
+  window.__gsSearch = function (json) {
+    S.searchActive = false;
+    var results = [];
+    try { results = JSON.parse(json || '[]'); } catch (e) {}
+    var box = document.getElementById('searchResults');
+    if (!results.length) { box.innerHTML = '<div class="empty">没有匹配项</div>'; updateChrome(); return; }
+    box.innerHTML = '<div class="list">' + results.map(function (path) {
+      var name = GS.basename(path);
+      return '<div class="item" data-result="' + GS.attr(path) + '">' + GS.iconHtml(name, false, GS.iconClass(name, false)) +
+        '<div class="fmeta"><div class="fname">' + esc(name) + '</div><div class="sub">' + esc(path) + '</div></div></div>';
+    }).join('') + '</div>';
+    box.classList.add('show');
+    updateChrome();
+  };
+
+  function doSearch() {
+    var query = document.getElementById('searchInput').value.trim();
+    if (!query) { GS.toast('请输入搜索词'); return; }
+    S.searchRoot = S.dual ? activePane().path : pane(0).path;
+    S.searchActive = true;
+    var box = document.getElementById('searchResults');
+    box.classList.add('show');
+    box.innerHTML = GS.spinner('搜索 ' + S.searchRoot + ' …');
+    updateChrome();
+    try { K.search(S.searchRoot, query, S.showHidden); }
+    catch (e) { box.innerHTML = '<div class="empty">搜索失败</div>'; S.searchActive = false; }
+  }
+
+  /* ---------- execution ---------- */
+  function runFile(path, name, useRoot) {
+    GS.sheet('执行 ' + name, '<div class="sub">' + (useRoot ? 'Root' : '普通') + '</div>' +
+      '<input class="field" id="execInput" placeholder="交互输入（可空，例如 1）">' +
+      '<div class="row"><button class="btn" onclick="GS.closeSheet()">取消</button><button class="btn primary" id="execOk">执行</button></div>');
+    document.getElementById('execOk').onclick = function () {
+      var input = document.getElementById('execInput').value;
+      GS.closeSheet();
+      GS.sheet('执行结果', '<div class="sub">' + esc(path) + '</div><pre>' + GS.spinner('执行中…') + '</pre>');
+      window.__fmExecDone = function (out) {
+        var body = document.getElementById('sheetBody');
+        if (body) body.innerHTML = '<div class="sub">' + esc(path) + '</div><pre>' + esc(out || '(无输出)') + '</pre>' +
+          '<div class="row"><button class="btn primary" onclick="GS.closeSheet()">完成</button><button class="btn" id="execAgain">再次执行</button></div>';
+        var again = document.getElementById('execAgain');
+        if (again) again.onclick = function () { GS.closeSheet(); runFile(path, name, useRoot); };
+      };
+      try { K.executeAsync(path, useRoot, input, '__fmExecDone'); }
+      catch (e) { window.__fmExecDone('[GamesSU] ' + e); }
+    };
+  }
+
+  /* ---------- editor ---------- */
+  var ed = {
+    body: document.getElementById('edBody'), hl: document.getElementById('hl'), ta: document.getElementById('ed'),
+    wrap: document.getElementById('editor'), name: document.getElementById('edName')
+  };
+  function shellHighlight(text) {
+    if (text.length > 300000) return null;
+    var lines = text.split('\n');
+    if (lines.length > 8000) return null;
+    var kw = /\b(if|then|else|elif|fi|for|while|until|in|do|done|case|esac|function|select|time|exit|return|local|export|readonly|declare|unset|set|trap|exec|source)\b/g;
+    function code(s) {
+      return esc(s)
+        .replace(kw, '<span class="k">$1</span>')
+        .replace(/\$\{?[A-Za-z_][A-Za-z0-9_]*\}?/g, function (m) { return '<span class="v">' + m + '</span>'; })
+        .replace(/\$(?:[0-9#*@?$!-])/g, function (m) { return '<span class="v">' + m + '</span>'; })
+        .replace(/\b\d+\b/g, function (m) { return '<span class="n">' + m + '</span>'; })
+        .replace(/^(\s*)([A-Za-z_][\w-]*)(\s*\(\))/, '$1<span class="f">$2</span>$3');
+    }
+    return lines.map(function (line) {
+      if (/^\s*#/.test(line)) return '<span class="c">' + esc(line) + '</span>';
+      var out = '', i = 0, start = 0, n = line.length;
+      while (i < n) {
+        var ch = line[i];
+        if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) {
+          out += code(line.slice(start, i)) + '<span class="c">' + esc(line.slice(i)) + '</span>';
+          return out;
+        }
+        if (ch === "'" || ch === '"') {
+          out += code(line.slice(start, i));
+          var j = i + 1;
+          while (j < n) {
+            if (ch === '"' && line[j] === '\\') { j += 2; continue; }
+            if (line[j] === ch) { j++; break; }
+            j++;
+          }
+          out += '<span class="s">' + esc(line.slice(i, j)) + '</span>';
+          i = j; start = j; continue;
+        }
+        i++;
+      }
+      return out + code(line.slice(start));
+    }).join('\n');
+  }
+
+  function openEditor(path, name) {
+    S.editorPath = path;
+    var data = {};
+    try { data = JSON.parse(K.readText(path) || '{}'); } catch (e) {}
+    if (!data.ok) { GS.toast('读取失败'); return; }
+    if (data.binary || data.elf || (!GS.isTextName(name) && data.content.indexOf('\u0000') >= 0)) {
+      GS.sheet(name, '<div class="sub">' + (data.elf ? '这是 ELF 可执行文件（可能伪装成 .sh）。已跳过 sh 语法匹配，避免卡顿；可直接执行。' : '二进制文件，无法作为文本编辑。') +
+        '</div><div class="row"><button class="btn primary" id="binExecRoot">Root 执行</button>' +
+        '<button class="btn" id="binExec">普通执行</button><button class="btn" id="binProps">属性</button></div>');
+      document.getElementById('binExecRoot').onclick = function () { GS.closeSheet(); runFile(path, name, true); };
+      document.getElementById('binExec').onclick = function () { GS.closeSheet(); runFile(path, name, false); };
+      document.getElementById('binProps').onclick = function () { GS.closeSheet(); showProps(path); };
+      return;
+    }
+    ed.name.textContent = name + (data.truncated ? '（仅显示前 4MB）' : '');
+    ed.ta.value = data.content;
+    var isShell = /\.(sh|bash|zsh|ash|rc)$/i.test(name);
+    S.highlight = isShell && !data.elf && data.content.length <= 300000;
+    if (data.truncated) GS.toast('文件较大，仅加载前 4MB；保存会覆盖原文件！');
+    ed.wrap.classList.add('show');
+    ed.wrap.style.display = 'flex';
+    renderEditorHighlight();
+    syncScroll();
+  }
+  function renderEditorHighlight() {
+    if (!S.highlight) { ed.hl.innerHTML = ''; return; }
+    var html = shellHighlight(ed.ta.value);
+    ed.hl.innerHTML = html == null ? '' : html;
+  }
+  function syncScroll() { ed.hl.scrollTop = ed.ta.scrollTop; ed.hl.scrollLeft = ed.ta.scrollLeft; }
+  function closeEditor() {
+    ed.wrap.classList.remove('show');
+    ed.wrap.style.display = 'none';
+    ed.ta.value = '';
+    ed.hl.innerHTML = '';
+  }
+  function saveEditor() {
+    var ok = K.writeText(S.editorPath, ed.ta.value);
+    GS.toast(ok ? '已保存' : '保存失败');
+    if (ok) setTimeout(refreshBoth, 60);
+  }
+
+  /* ---------- events ---------- */
+  document.getElementById('upBtn').onclick = function () { go(GS.parent(S.dual ? activePane().path : pane(0).path)); };
+  document.getElementById('homeBtn').onclick = function () { go('/'); };
+  document.getElementById('refreshBtn').onclick = function () { refreshBoth(); };
+  document.getElementById('dualBtn').onclick = function () {
+    S.dual = !S.dual; GS.setPref('fm_dual', S.dual);
+    if (S.dual && S.panes[1].path === S.panes[0].path) S.panes[1].path = '/sdcard';
+    buildPanes(); refreshBoth();
+  };
+  document.getElementById('hiddenBtn').onclick = function () {
+    S.showHidden = !S.showHidden; GS.setPref('fm_hidden', S.showHidden); refreshBoth(); updateChrome();
+  };
+  document.getElementById('extBtn').onclick = function () {
+    S.showExt = !S.showExt; GS.setPref('fm_ext', S.showExt); renderPane(0); if (S.dual) renderPane(1); updateChrome();
+  };
+  document.getElementById('sortBtn').onclick = function () { showMore(); };
+  document.getElementById('moreBtn').onclick = showMore;
+  document.getElementById('searchBtn').onclick = function () {
+    document.getElementById('searchRow').classList.toggle('show');
+    if (document.getElementById('searchRow').classList.contains('show')) {
+      document.getElementById('searchInput').focus();
+    }
+  };
+  document.getElementById('searchCancel').onclick = function () {
+    document.getElementById('searchRow').classList.remove('show');
+    document.getElementById('searchResults').classList.remove('show');
+    S.searchActive = false; updateChrome();
+  };
+  document.getElementById('searchGo').onclick = doSearch;
+  document.getElementById('searchInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') doSearch(); });
+  document.getElementById('searchResults').addEventListener('click', function (e) {
+    var it = e.target.closest('[data-result]'); if (!it) return;
+    var path = it.dataset.result;
+    var entry = null;
+    try { entry = JSON.parse(K.stat(path) || '{}'); } catch (x) {}
+    if (entry && entry.dir) go(path, S.active);
+    else { var dir = GS.parent(path); S.panes[S.active].path = dir; refresh(S.active); openItemMenu(S.active, GS.basename(path), false); }
+    document.getElementById('searchResults').classList.remove('show');
+  });
+  document.getElementById('fab').onclick = function () {
+    GS.sheet('新建', '<div class="menu"><button class="btn primary" id="fabDir">新建文件夹</button>' +
+      '<button class="btn" id="fabFile">新建文件</button><button class="btn" id="fabPaste">粘贴到当前目录</button>' +
+      '<button class="btn" id="fabZip">压缩所选</button></div>');
+    document.getElementById('fabDir').onclick = function () { GS.closeSheet(); newItem('dir'); };
+    document.getElementById('fabFile').onclick = function () { GS.closeSheet(); newItem('file'); };
+    document.getElementById('fabPaste').onclick = function () { GS.closeSheet(); pasteTo(S.active); };
+    document.getElementById('fabZip').onclick = function () {
+      GS.closeSheet();
+      var idx = selectedPaneIndex(), paths = selectedPaths(idx);
+      if (!paths.length) { GS.toast('先选择要压缩的文件'); return; }
+      zipSelected(paths, idx);
+    };
+  };
+  document.getElementById('actionBar').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b) return;
+    var idx = selectedPaneIndex(), paths = selectedPaths(idx);
+    var act = b.dataset.act;
+    if (act === 'copy') setClipboard('copy', paths);
+    else if (act === 'cut') setClipboard('cut', paths);
+    else if (act === 'paste') pasteTo(S.active);
+    else if (act === 'delete') deleteItems(paths);
+    else if (act === 'rename') { if (paths.length === 1) renameItem(idx, GS.basename(paths[0])); else GS.toast('只能重命名一个'); }
+    else if (act === 'share') { if (paths.length === 1) { if (!K.shareFile(paths[0])) GS.toast('分享失败'); } else GS.toast('只支持单个分享'); }
+    else if (act === 'more') {
+      var html = '';
+      if (paths.length) {
+        html += '<div class="menu">' + (paths.length === 1 ? '<button class="btn" data-mm2="edit">编辑</button>' : '') +
+          '<button class="btn" data-mm2="zip">压缩为 ZIP</button>' + (paths.length === 1 ? '<button class="btn" data-mm2="props">属性</button>' : '') +
+          '<button class="btn" data-mm2="clear">取消选择</button></div>';
+      }
+      GS.sheet('已选 ' + paths.length + ' 项', html);
+      document.getElementById('sheetBody').onclick = function (ev) {
+        var x = ev.target.closest('[data-mm2]'); if (!x) return;
+        var a = x.dataset.mm2; GS.closeSheet();
+        if (a === 'zip') zipSelected(paths, idx);
+        else if (a === 'props') showProps(paths[0]);
+        else if (a === 'edit') openEditor(paths[0], GS.basename(paths[0]));
+        else if (a === 'clear') { S.panes.forEach(function (p) { p.selected.clear(); }); refreshBoth(); updateChrome(); }
+      };
+    }
+  });
+
+  document.getElementById('edClose').onclick = function () {
+    GS.sheet('放弃修改？', '<div class="sub">未保存的修改将丢失。</div><div class="row"><button class="btn" id="edStay">继续编辑</button><button class="btn danger" id="edDiscard">放弃</button></div>');
+    document.getElementById('edStay').onclick = GS.closeSheet;
+    document.getElementById('edDiscard').onclick = function () { GS.closeSheet(); closeEditor(); };
+  };
+  document.getElementById('edSave').onclick = saveEditor;
+  document.getElementById('edExec').onclick = function () {
+    var name = ed.name.textContent.replace('（仅显示前 4MB）', '');
+    runFile(S.editorPath, name, true);
+  };
+  ed.ta.addEventListener('input', function () { renderEditorHighlight(); });
+  ed.ta.addEventListener('scroll', syncScroll);
+  ed.ta.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      var s = ed.ta.selectionStart, en = ed.ta.selectionEnd;
+      ed.ta.value = ed.ta.value.slice(0, s) + '  ' + ed.ta.value.slice(en);
+      ed.ta.selectionStart = ed.ta.selectionEnd = s + 2;
+      renderEditorHighlight();
+    }
+  });
+
+  /* ---------- boot ---------- */
+  S.panes[0].path = '/sdcard';
+  buildPanes();
+  refreshBoth();
+  updateChrome();
+})();
+</script>
+</body>
+</html>
