@@ -1,0 +1,99 @@
+name: Build GamesSU Manager APK (GitHub hosted)
+
+# Self-contained build for a normal GitHub-hosted runner (ubuntu-latest).
+# It builds ksud for the manager ABIs first, then compiles the manager APK.
+# Existing manager.yml is the upstream/Forgejo workflow and expects a
+# self-hosted runner labelled "android".
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-manager:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    env:
+      KSU_PACKAGE_NAME: mark.shu.galgame
+      ANDROID_NDK_VERSION: 29.0.14206865
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -eux
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "cmake;3.22.1" \
+            "cmake;3.31.6"
+          echo "ANDROID_NDK_HOME=${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Install Rust targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Install bindgen dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev
+
+      - name: Build ksud for manager ABIs
+        shell: bash
+        run: |
+          set -eux
+          for target in \
+            aarch64-linux-android \
+            armv7-linux-androideabi \
+            x86_64-linux-android
+          do
+            source .github/scripts/setup-rust-build.sh "$target" 26
+            cargo build --target "$target" --release \
+              --manifest-path userspace/ksud/Cargo.toml
+          done
+
+      - name: Put ksud into manager jniLibs
+        shell: bash
+        run: |
+          set -eux
+          mkdir -p \
+            manager/app/src/main/jniLibs/arm64-v8a \
+            manager/app/src/main/jniLibs/armeabi-v7a \
+            manager/app/src/main/jniLibs/x86_64
+          cp target/aarch64-linux-android/release/ksud \
+            manager/app/src/main/jniLibs/arm64-v8a/libksud.so
+          cp target/armv7-linux-androideabi/release/ksud \
+            manager/app/src/main/jniLibs/armeabi-v7a/libksud.so
+          cp target/x86_64-linux-android/release/ksud \
+            manager/app/src/main/jniLibs/x86_64/libksud.so
+
+      - name: Build manager APK
+        working-directory: ./manager
+        run: |
+          set -eux
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GamesSU-manager-debug
+          path: manager/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

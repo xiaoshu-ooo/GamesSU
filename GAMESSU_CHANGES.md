@@ -147,3 +147,15 @@ manager/app/src/main/cpp/ksu.h
   首页「支持开发」「了解」两张卡片改为「上游 SukiSU Nova」的表述。
 - 主题商店保持启用：设置页仍保留「主题商店」入口，`Route.ThemeStore` /
   `ThemeStoreScreen` 与主题源配置完整保留。
+
+## 8. GitHub 编译方式
+
+- `manager.yml` 是原版 SukiSU 的自托管 Android runner 流程（`runs-on: android`），
+  依赖 `/ci/tools` 与预构建的 ksud artifacts；GitHub 默认托管 runner 跑不了它。
+- 已新增 `.github/workflows/manager-github.yml`：使用 `ubuntu-latest`，
+  自动安装 JDK 21、Android SDK 37.0 / Build-Tools 37.0.0 / NDK 29、CMake，
+  先编译 ksud（arm64-v8a / armeabi-v7a / x86_64），再执行
+  `./gradlew :app:assembleDebug`，最后上传
+  `GamesSU-manager-debug` artifact。
+- 使用方法：把源码推到 GitHub 后，打开
+  Actions → **Build GamesSU Manager APK (GitHub hosted)** → Run workflow。
