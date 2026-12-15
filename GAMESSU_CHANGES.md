@@ -150,12 +150,9 @@ manager/app/src/main/cpp/ksu.h
 
 ## 8. GitHub 编译方式
 
-- `manager.yml` 是原版 SukiSU 的自托管 Android runner 流程（`runs-on: android`），
-  依赖 `/ci/tools` 与预构建的 ksud artifacts；GitHub 默认托管 runner 跑不了它。
-- 已新增 `.github/workflows/manager-github.yml`：使用 `ubuntu-latest`，
-  自动安装 JDK 21、Android SDK 37.0 / Build-Tools 37.0.0 / NDK 29、CMake，
-  先编译 ksud（arm64-v8a / armeabi-v7a / x86_64），再执行
-  `./gradlew :app:assembleDebug`，最后上传
-  `GamesSU-manager-debug` artifact。
-- 使用方法：把源码推到 GitHub 后，打开
-  Actions → **Build GamesSU Manager APK (GitHub hosted)** → Run workflow。
+- `ci.yml` 默认走 GitHub 托管 runner：只编译 `ksud` 和 Manager APK，
+  产物为 `GamesSU-3.1.0-352767-manager`，不需要 `/ci/tools`。
+- 仍保留上游全量流水线 job，但只在 `workflow_dispatch` 时传
+  `-f full=true` 才会运行；这些 job 需要自托管 `android` runner 与 `/ci/tools`。
+- 不再包含 `manager-github.yml`；GitHub 编译统一从 `ci.yml` 进入。
+- Manager 版本已固定为 `3.1.0`，版本码 `352767`（`manager/build.gradle.kts`）。
