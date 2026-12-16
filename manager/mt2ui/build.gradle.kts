@@ -1,6 +1,5 @@
 plugins {
     alias(libs.plugins.agp.library)
-    alias(libs.plugins.kotlin)
 }
 
 android {
@@ -19,10 +18,6 @@ android {
     buildFeatures {
         viewBinding = true
     }
-}
-
-kotlin {
-    jvmToolchain(21)
 }
 
 dependencies {

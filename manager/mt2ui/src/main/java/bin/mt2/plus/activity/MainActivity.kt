@@ -43,6 +43,7 @@ import bin.mt2.plus.widget.PullRefreshLayout
 import bin.mt2.plus.widget.ScrollbarOverlayView
 import com.google.android.material.navigation.NavigationView
 import java.io.File
+import java.util.Locale
 
 /**
  * 历史记录条目，包含路径和滚动位置
@@ -1412,7 +1413,7 @@ class MainActivity : AppCompatActivity(), FileAdapter.OnItemClickListener {
         val currentDirectory = PathUtils.getFile(cleanPath)
         val parentDirectory = currentDirectory.parentFile
         return if (parentDirectory != null && cleanPath != "/") {
-            val parentFile = CustomFile(Mt2Root.file("${parentDirectory.trimEnd('/')}/.."), true)
+            val parentFile = CustomFile(Mt2Root.file("${parentDirectory.absolutePath.trimEnd('/')}/.."), true)
             listOf(parentFile) + files.map { CustomFile(it, false) }
         } else {
             files.map { CustomFile(it, false) }
