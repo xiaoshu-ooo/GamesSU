@@ -533,10 +533,6 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("enable_blur", false)
         set(value) = prefs.edit { putBoolean("enable_blur", value) }
 
-    override var liquidGlass: Boolean
-        get() = prefs.getBoolean("liquid_glass", false)
-        set(value) = prefs.edit { putBoolean("liquid_glass", value) }
-
     override var enableProgressiveBlur: Boolean
         get() = prefs.getBoolean("enable_progressive_blur", false)
         set(value) = prefs.edit { putBoolean("enable_progressive_blur", value) }

@@ -75,6 +75,9 @@ fun ToolsMaterial(
                         onOpen = actions.onOpenKernelModules
                     )
 
+
+                    ModuleBackgroundSectionMaterial(onOpen = actions.onOpenModuleBackground)
+
                     AllowlistBackupSectionMaterial(
                         onBackup = actions.onBackupAllowlist,
                         onRestore = actions.onRestoreAllowlist
@@ -130,6 +133,38 @@ private fun KernelModulesSectionMaterial(
                         title,
                     )
                 },
+                onClick = onOpen,
+            )
+        })
+    )
+}
+
+@Composable
+private fun GamesUISectionMaterial(onOpen: () -> Unit) {
+    SegmentedColumn(
+        modifier = Modifier.padding(top = 12.dp),
+        content = listOf({
+            val title = stringResource(R.string.tools_gamesui_title)
+            SegmentedListItem(
+                headlineContent = { Text(title) },
+                supportingContent = { Text(stringResource(R.string.tools_gamesui_summary)) },
+                leadingContent = { IconTile(Icons.Rounded.Memory, title) },
+                onClick = onOpen,
+            )
+        })
+    )
+}
+
+@Composable
+private fun ModuleBackgroundSectionMaterial(onOpen: () -> Unit) {
+    SegmentedColumn(
+        modifier = Modifier.padding(top = 12.dp),
+        content = listOf({
+            val title = stringResource(R.string.module_background_title)
+            SegmentedListItem(
+                headlineContent = { Text(title) },
+                supportingContent = { Text(stringResource(R.string.module_background_summary)) },
+                leadingContent = { IconTile(Icons.Rounded.Memory, title) },
                 onClick = onOpen,
             )
         })

@@ -695,15 +695,6 @@ fun ColorPaletteScreenMaterial(
                     }
                     // A bar treatment, not a wallpaper property: keep it available with and
                     // without a custom background image.
-                    item(visible = true) {
-                        SegmentedSwitchItem(
-                            icon = Icons.Rounded.WaterDrop,
-                            title = stringResource(id = R.string.settings_liquid_glass),
-                            summary = stringResource(id = R.string.settings_liquid_glass_summary),
-                            checked = state.liquidGlass,
-                            onCheckedChange = actions.onSetLiquidGlass,
-                        )
-                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         item(visible = true) {
                             SegmentedSwitchItem(

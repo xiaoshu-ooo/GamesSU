@@ -26,6 +26,7 @@ import com.sukisu.nova.data.repository.ThemeMediaInterceptor
 import com.sukisu.nova.data.repository.protectThemeStoreRedirectCredentials
 import com.sukisu.nova.ui.util.BuiltinAppIcons
 import com.sukisu.nova.ui.util.FormatGuard
+import com.sukisu.nova.ui.util.GuardModule
 import com.sukisu.nova.ui.viewmodel.SuperUserViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,9 +103,11 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
         ksuApp = this
         FormatGuard.init(this)
         if (AiFeatureBridge.isAvailable) AiFeatureBridge.install(ManagerAiHost(this))
-
         if (!isUserUnlocked()) {
             return
+        }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { GuardModule.applyOnStart() }
         }
 
         // Launcher components are intentionally left alone while the process starts. An update

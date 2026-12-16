@@ -133,7 +133,6 @@ class MainActivityViewModel(
             appSettings = ThemeController.getAppSettings(),
             pageScale = settingRepo.pageScale,
             enableBlur = settingRepo.enableBlur,
-            liquidGlass = settingRepo.liquidGlass,
             enableProgressiveBlur = settingRepo.enableProgressiveBlur,
             enableFloatingBottomBar = settingRepo.enableFloatingBottomBar,
             enableFloatingBottomBarBlur = settingRepo.enableFloatingBottomBarBlur,

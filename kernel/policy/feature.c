@@ -20,6 +20,7 @@ static const char *const feature_names[KSU_FEATURE_MAX] = {
     [KSU_FEATURE_SHELL_SU_ADB_ONLY] = "shell_su_adb_only",
     [KSU_FEATURE_MOUNT_HIDE] = "mount_hide",
     [KSU_FEATURE_AVC_SPOOF] = "avc_spoof",
+    [KSU_FEATURE_BLOCK_GUARD] = "block_guard",
 };
 
 // Features forced by boot config. Written only while parsing module params

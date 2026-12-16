@@ -1,35 +1,29 @@
 package com.sukisu.nova.data.disguise
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.util.Log
-import androidx.core.graphics.drawable.toBitmap
 import androidx.core.content.edit
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.sukisu.nova.ksuApp
-import com.sukisu.nova.data.repository.SettingsRepositoryImpl
-import com.sukisu.nova.ui.util.BuiltinAppIcons
+import com.sukisu.nova.ui.webui.manager.ManagerWebUIActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/**
- * Lightweight "disguise / injection" controller.
- *
- * Per the clarified specification this does NOT modify the target app's code, does NOT hijack its
- * process and does NOT move su into it. The "injection" is only the ability to open the manager's
- * own WebUI/management interface; the target app keeps its normal behaviour and never obtains root.
- *
- * Concretely it:
- *  - hides the manager launcher icon (via the [LauncherAlias] component),
- *  - remembers the chosen "target" app (label only, for bookkeeping),
- *  - exposes a password-protected management WebUI (default password 917813),
- *  - restores the launcher icon on demand or via the *#*#78#*#* secret-code receiver.
- */
+/** 伪装 / 注入：隐藏管理器入口并保留密码保护的 WebUI 入口。 */
 object DisguiseManager {
     private const val PREFS = "disguise"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_TARGET = "target_package"
     private const val KEY_PASSWORD = "webui_password"
     private const val KEY_LAUNCHER_HIDDEN = "launcher_hidden"
+    private const val KEY_ENABLED_ALIASES = "enabled_aliases"
     const val DEFAULT_PASSWORD = "917813"
 
     private val prefs get() = ksuApp.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -54,11 +48,9 @@ object DisguiseManager {
     val isEnabled get() = mutableState.value.enabled
     val password get() = mutableState.value.password
 
-    /** Verify the WebUI unlock password. */
     fun verifyPassword(candidate: String?): Boolean =
         !candidate.isNullOrBlank() && candidate == mutableState.value.password
 
-    /** Change the WebUI password (never blank). */
     fun setPassword(value: String) {
         val normalized = value.trim()
         if (normalized.isEmpty()) return
@@ -66,7 +58,6 @@ object DisguiseManager {
         mutableState.update { it.copy(password = normalized) }
     }
 
-    /** 选一个应用：把「它的图标+名字」钉一个桌面快捷方式，点它进管理 WebUI。 */
     fun setInjectApp(targetPackage: String?): Boolean = runCatching {
         setTarget(targetPackage)
         if (targetPackage == null) return true
@@ -74,15 +65,16 @@ object DisguiseManager {
         val appInfo = pm.getApplicationInfo(targetPackage, 0)
         val label = pm.getApplicationLabel(appInfo).toString()
         val bmp = pm.getApplicationIcon(appInfo).toBitmap()
-        val intent = android.content.Intent(ksuApp, com.sukisu.nova.ui.webui.manager.ManagerWebUIActivity::class.java)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(ksuApp, "inject_" + targetPackage)
+        val intent = Intent(ksuApp, ManagerWebUIActivity::class.java)
+            .putExtra("page", "disguise")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val shortcut = ShortcutInfoCompat.Builder(ksuApp, "inject_$targetPackage")
             .setShortLabel(label)
             .setLongLabel(label)
-            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(bmp))
+            .setIcon(IconCompat.createWithBitmap(bmp))
             .setIntent(intent)
             .build()
-        androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(ksuApp, shortcut)
+        ShortcutManagerCompat.pushDynamicShortcut(ksuApp, shortcut)
         true
     }.onFailure { Log.e("Disguise", "setInjectApp failed", it) }.getOrDefault(false)
 
@@ -91,7 +83,6 @@ object DisguiseManager {
         mutableState.update { it.copy(targetPackage = packageName) }
     }
 
-    /** Enable disguise: record target, hide launcher icon. */
     fun enable(targetPackage: String?) {
         if (targetPackage != null) setTarget(targetPackage)
         setLauncherHidden(true)
@@ -99,41 +90,54 @@ object DisguiseManager {
         mutableState.update { it.copy(enabled = true) }
     }
 
-    /** Disable disguise: restore launcher icon. */
     fun disable() {
         setLauncherHidden(false)
         prefs.edit { putBoolean(KEY_ENABLED, false) }
         mutableState.update { it.copy(enabled = false) }
     }
 
-    /** Hide or restore the launcher aliases without touching the main activity. */
-    fun setLauncherHidden(hidden: Boolean): Boolean {
-        return runCatching {
-            val ok = if (hidden) {
-                BuiltinAppIcons.hideLauncher(ksuApp)
-            } else {
-                val settings = SettingsRepositoryImpl()
-                BuiltinAppIcons.restoreLauncher(
-                    ksuApp,
-                    BuiltinAppIcons.find(settings.appIconId),
-                    settings.appIconDynamicColor,
-                )
-                !BuiltinAppIcons.isLauncherHidden(ksuApp)
+    private fun launcherAliases(): List<ComponentName> {
+        val pm = ksuApp.packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(ksuApp.packageName)
+        val enabled = pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .mapNotNull { it.activityInfo }
+            .filter { it.name.contains("MainActivityAlias") }
+            .map { ComponentName(it.packageName, it.name) }
+        if (enabled.isNotEmpty()) return enabled.distinct()
+        return listOf(
+            "MainActivityAliasDefault", "MainActivityAlias", "MainActivityAliasLogo", "MainActivityAliasZako",
+            "MainActivityAliasDefaultStatic", "MainActivityAliasStatic", "MainActivityAliasLogoStatic", "MainActivityAliasZakoStatic"
+        ).map { ComponentName(ksuApp.packageName, "com.sukisu.nova.ui.$it") }
+    }
+
+    fun setLauncherHidden(hidden: Boolean): Boolean = runCatching {
+        val pm = ksuApp.packageManager
+        val all = launcherAliases()
+        if (hidden) {
+            val currentlyEnabled = all.filter {
+                pm.getComponentEnabledSetting(it) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }.map { it.className }.toSet()
+            if (currentlyEnabled.isNotEmpty()) prefs.edit { putStringSet(KEY_ENABLED_ALIASES, currentlyEnabled) }
+            all.forEach {
+                pm.setComponentEnabledSetting(it, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
             }
-            Log.i("Disguise", "launcher hidden=$hidden ok=$ok")
-            prefs.edit { putBoolean(KEY_LAUNCHER_HIDDEN, ok) }
-            mutableState.update { it.copy(launcherHidden = ok) }
-            ok
-        }.onFailure {
-            Log.e("Disguise", "failed to change launcher state to $hidden", it)
-        }.getOrDefault(false)
-    }
-
-    fun isLauncherHidden(): Boolean = BuiltinAppIcons.isLauncherHidden(ksuApp)
-
-    fun refresh() {
-        mutableState.update {
-            it.copy(launcherHidden = isLauncherHidden())
+        } else {
+            val stored = prefs.getStringSet(KEY_ENABLED_ALIASES, emptySet()).orEmpty()
+            val toEnable = stored.ifEmpty { setOf("MainActivityAliasDefault") }
+            all.forEach {
+                pm.setComponentEnabledSetting(
+                    it,
+                    if (it.className in toEnable) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+            prefs.edit { remove(KEY_ENABLED_ALIASES) }
         }
-    }
+        prefs.edit { putBoolean(KEY_LAUNCHER_HIDDEN, hidden) }
+        mutableState.update { it.copy(launcherHidden = hidden) }
+        true
+    }.onFailure { Log.e("Disguise", "launcher hide=$hidden failed", it) }.getOrDefault(false)
+
+    fun isLauncherHidden(): Boolean = prefs.getBoolean(KEY_LAUNCHER_HIDDEN, false)
 }

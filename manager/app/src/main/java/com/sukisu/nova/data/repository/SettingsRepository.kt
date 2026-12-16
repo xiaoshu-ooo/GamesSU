@@ -128,9 +128,6 @@ interface SettingsRepository {
     var enableSwipeDismiss: Boolean
     var pagerInterceptionMode: Int
     var enableBlur: Boolean
-
-    /** Global liquid-glass surface style (cards/bars become translucent frosted panels). */
-    var liquidGlass: Boolean
     /** Progressive (edge gradient) blur behind the top and bottom bars. */
     var enableProgressiveBlur: Boolean
     var enableFloatingBottomBar: Boolean

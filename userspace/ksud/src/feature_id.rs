@@ -84,9 +84,7 @@ impl FeatureId {
                 "Mount Hide - filter module mounts from /proc mount views of isolated and app processes"
             }
             Self::AvcSpoof => "AVC Spoof - fix SELinux context leaks in AVC denial logs",
-            Self::BlockGuard => {
-                "Block Guard - block non-system writes to block devices and critical system paths"
-            }
+            Self::BlockGuard => "Block Guard - block writes and ioctls to block devices for non-trusted services",
         }
     }
 }

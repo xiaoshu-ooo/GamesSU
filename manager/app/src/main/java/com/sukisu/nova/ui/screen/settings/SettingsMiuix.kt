@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -329,6 +330,61 @@ fun SettingPagerMiuix(
                                 onClick = actions.onOpenExtensions
                             )
                         }
+                        AppCard(
+                            modifier = Modifier.padding(top = 12.dp).fillMaxWidth(),
+                            colors = backgroundAwareCardColors(),
+                        ) {
+                            ArrowPreference(
+                                title = stringResource(id = R.string.settings_builtin_manager),
+                                summary = stringResource(id = R.string.settings_builtin_manager_summary),
+                                startAction = { Icon(Icons.Rounded.Description, modifier = Modifier.padding(end = 6.dp), contentDescription = null, tint = colorScheme.onBackground) },
+                                onClick = actions.onOpenFileManager
+                            )
+                            ArrowPreference(
+                                title = stringResource(id = R.string.settings_sh_exec),
+                                summary = stringResource(id = R.string.settings_sh_exec_summary),
+                                startAction = { Icon(Icons.Rounded.Description, modifier = Modifier.padding(end = 6.dp), contentDescription = null, tint = colorScheme.onBackground) },
+                                onClick = actions.onOpenShExec
+                            )
+                            ArrowPreference(
+                                title = stringResource(id = R.string.settings_guard),
+                                summary = stringResource(id = R.string.settings_guard_summary),
+                                startAction = { Icon(Icons.Rounded.Description, modifier = Modifier.padding(end = 6.dp), contentDescription = null, tint = colorScheme.onBackground) },
+                                onClick = actions.onOpenGuard
+                            )
+                            ArrowPreference(
+                                title = stringResource(id = R.string.settings_term),
+                                summary = stringResource(id = R.string.settings_term_summary),
+                                startAction = { Icon(Icons.Rounded.Description, modifier = Modifier.padding(end = 6.dp), contentDescription = null, tint = colorScheme.onBackground) },
+                                onClick = actions.onOpenTerm
+                            )
+                            SwitchPreference(
+                                title = stringResource(id = R.string.settings_disguise),
+                                summary = stringResource(id = R.string.settings_disguise_summary),
+                                startAction = { Icon(Icons.Rounded.VisibilityOff, modifier = Modifier.padding(end = 6.dp), contentDescription = null, tint = colorScheme.onBackground) },
+                                checked = uiState.disguiseEnabled,
+                                onCheckedChange = actions.onSetDisguiseEnabled
+                            )
+                            ArrowPreference(
+                                title = stringResource(id = R.string.settings_disguise_open_webui),
+                                summary = stringResource(id = R.string.settings_disguise_password_summary),
+                                startAction = { Icon(Icons.Rounded.DeveloperMode, modifier = Modifier.padding(end = 6.dp), contentDescription = null, tint = colorScheme.onBackground) },
+                                onClick = actions.onOpenDisguiseWebUi
+                            )
+                            SwitchPreference(
+                                title = stringResource(id = R.string.settings_hide_app),
+                                summary = stringResource(id = R.string.settings_hide_app_summary),
+                                startAction = { Icon(Icons.Rounded.Security, modifier = Modifier.padding(end = 6.dp), contentDescription = null, tint = colorScheme.onBackground) },
+                                checked = uiState.hideAppEnabled,
+                                onCheckedChange = actions.onSetHideAppEnabled
+                            )
+                            ArrowPreference(
+                                title = stringResource(id = R.string.module_background_title),
+                                summary = stringResource(id = R.string.module_background_summary),
+                                startAction = { Icon(Icons.Rounded.Palette, modifier = Modifier.padding(end = 6.dp), contentDescription = null, tint = colorScheme.onBackground) },
+                                onClick = actions.onOpenModuleBackground
+                            )
+                        }
                         val toolsTitle = customText(CustomTextKey.PAGE_TOOLS)
                         AppCard(
                             modifier = Modifier
@@ -351,107 +407,6 @@ fun SettingPagerMiuix(
                                 onClick = {
                                     actions.onOpenTools()
                                 }
-                            )
-                        }
-                        AppCard(
-                            modifier = Modifier
-                                .bringIntoViewRequester(requester(SettingsSection.ROOT_TOOLS))
-                                .padding(top = 12.dp)
-                                .fillMaxWidth(),
-                            colors = backgroundAwareCardColors(),
-                        ) {
-                            ArrowPreference(
-                                title = stringResource(id = R.string.settings_builtin_manager),
-                                summary = stringResource(id = R.string.settings_builtin_manager_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Description,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_builtin_manager),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                onClick = actions.onOpenFileManager
-                            )
-                            ArrowPreference(
-                                title = stringResource(id = R.string.settings_sh_exec),
-                                summary = stringResource(id = R.string.settings_sh_exec_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Description,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_sh_exec),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                onClick = actions.onOpenShExec
-                            )
-                            ArrowPreference(
-                                title = stringResource(id = R.string.settings_guard),
-                                summary = stringResource(id = R.string.settings_guard_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.AdminPanelSettings,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_guard),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                onClick = actions.onOpenGuard
-                            )
-                            ArrowPreference(
-                                title = stringResource(id = R.string.settings_term),
-                                summary = stringResource(id = R.string.settings_term_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.DeveloperMode,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_term),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                onClick = actions.onOpenTerm
-                            )
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_disguise),
-                                summary = stringResource(id = R.string.settings_disguise_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Security,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_disguise),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                checked = uiState.disguiseEnabled,
-                                onCheckedChange = actions.onSetDisguiseEnabled
-                            )
-                            ArrowPreference(
-                                title = stringResource(id = R.string.settings_disguise_open_webui),
-                                summary = stringResource(id = R.string.settings_disguise_password_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.DeveloperMode,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_disguise_open_webui),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                onClick = actions.onOpenDisguiseWebUi
-                            )
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_hide_app),
-                                summary = stringResource(id = R.string.settings_hide_app_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Security,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_hide_app),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
-                                checked = uiState.hideAppEnabled,
-                                onCheckedChange = actions.onSetHideAppEnabled
                             )
                         }
                         Box(

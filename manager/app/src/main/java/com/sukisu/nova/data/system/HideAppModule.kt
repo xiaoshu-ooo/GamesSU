@@ -3,34 +3,18 @@ package com.sukisu.nova.data.system
 import android.content.Context
 import android.util.Base64
 import com.sukisu.nova.ksuApp
-import com.sukisu.nova.ui.util.createRootShell
+import com.sukisu.nova.ui.util.getRootShell
 import org.json.JSONArray
-import org.json.JSONObject
 
-/**
- * Built-in "hide apps" module scaffolding.
- *
- * The hidden-apps list lives under the module config path `/data/adb/modules/youxiyc/`. The actual
- * hiding is performed by the module's own scripts; the manager only writes the config so the module
- * picks it up on the next boot (or via its webroot config page).
- */
+/** 隐藏应用配置模块；实际隐藏由模块 service.sh 在开机时应用。 */
 object HideAppModule {
-    private const val PREFS = "gamessu_hide_apps"
-    private const val KEY_ENABLED = "enabled"
-
-    fun isHideEnabled(): Boolean =
-        ksuApp.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
-
-    fun setHideEnabled(enabled: Boolean) {
-        ksuApp.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_ENABLED, enabled).apply()
-    }
-
     const val MODULE_ID = "youxiyc"
     const val MODULE_DIR = "/data/adb/modules/$MODULE_ID"
     const val CONFIG_PATH = "$MODULE_DIR/config.json"
     const val PROP_PATH = "$MODULE_DIR/module.prop"
     const val WEBROOT_DIR = "$MODULE_DIR/webroot"
+    private const val PREFS = "gamesu"
+    private const val KEY_ENABLED = "hide_app_enabled"
 
     private val SERVICE_SH = """
         #!/system/bin/sh
@@ -48,11 +32,19 @@ object HideAppModule {
         cp "${'$'}HIDDEN" "${'$'}APPLIED"
     """.trimIndent()
 
+    fun isEnabled(): Boolean = ksuApp.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getBoolean(KEY_ENABLED, false)
+
+    fun setEnabled(enabled: Boolean): Boolean = runCatching {
+        ksuApp.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_ENABLED, enabled).apply()
+        if (enabled) ensureModule()
+        true
+    }.getOrDefault(false)
+
     fun ensureModule(): Boolean = runCatching {
-        val shell = createRootShell(true)
-        val mkdir = "mkdir -p $WEBROOT_DIR"
-        shell.newJob().add(mkdir).exec()
-        // module.prop
+        val shell = getRootShell(true)
+        shell.newJob().add("mkdir -p $WEBROOT_DIR").exec()
         val prop = "cat > $PROP_PATH <<'EOF'\n" +
             "id=youxiyc\n" +
             "name=Youxiyc Hide Apps\n" +
@@ -67,9 +59,8 @@ object HideAppModule {
         true
     }.getOrDefault(false)
 
-    /** Read the hidden apps list as a JSON array of package names. */
     fun readHiddenApps(): List<String> = runCatching {
-        val shell = createRootShell(true)
+        val shell = getRootShell(true)
         val out = shell.newJob().add("cat $CONFIG_PATH 2>/dev/null").to(ArrayList(), null).exec().out
         val text = out.joinToString("\n").trim()
         if (text.isBlank()) return emptyList()
@@ -77,15 +68,13 @@ object HideAppModule {
         (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
     }.getOrDefault(emptyList())
 
-    /** Write the hidden apps list as a JSON array. Returns true on success. */
     fun writeHiddenApps(packages: Collection<String>): Boolean = runCatching {
         ensureModule()
-        val shell = createRootShell(true)
+        val shell = getRootShell(true)
         val arr = JSONArray()
         packages.filter(String::isNotBlank).distinct().forEach(arr::put)
         val escaped = arr.toString().replace("'", "'\\''")
-        val cmd = "printf '%s' '$escaped' > $CONFIG_PATH"
-        val result = shell.newJob().add(cmd).exec()
+        val result = shell.newJob().add("printf '%s' '$escaped' > $CONFIG_PATH").exec()
         val txt = packages.filter(String::isNotBlank).distinct().joinToString("\n")
         val b64txt = Base64.encodeToString(txt.toByteArray(), Base64.NO_WRAP)
         shell.newJob().add("echo $b64txt | base64 -d > $MODULE_DIR/hidden.txt").exec()

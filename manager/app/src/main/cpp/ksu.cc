@@ -241,24 +241,6 @@ bool is_selinux_hide_enabled() {
     return value != 0;
 }
 
-bool set_block_guard_enabled(bool enabled)
-{
-    return set_feature(KSU_FEATURE_BLOCK_GUARD, enabled ? 1 : 0);
-}
-
-bool is_block_guard_enabled()
-{
-    uint64_t value = 0;
-    bool supported = false;
-    if (!get_feature(KSU_FEATURE_BLOCK_GUARD, &value, &supported)) {
-        return false;
-    }
-    if (!supported) {
-        return false;
-    }
-    return value != 0;
-}
-
 int set_mount_hide_enabled(bool enabled) {
     if (!set_feature(KSU_FEATURE_MOUNT_HIDE, enabled ? 1 : 0)) {
         return -errno;

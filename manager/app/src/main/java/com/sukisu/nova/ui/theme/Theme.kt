@@ -148,9 +148,6 @@ val LocalAppSettings = staticCompositionLocalOf<AppSettings?> { null }
 
 val LocalEnableBlur = staticCompositionLocalOf { false }
 
-/** Global liquid-glass surface style, toggled from the theme settings page. */
-val LocalLiquidGlass = staticCompositionLocalOf { false }
-
 /** Progressive (edge gradient) blur behind the top and bottom bars. */
 val LocalEnableProgressiveBlur = staticCompositionLocalOf { false }
 
@@ -189,9 +186,8 @@ fun backgroundAwareCardColors(
     contentColor: androidx.compose.ui.graphics.Color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceContainer,
     backgroundAlpha: Float = LocalCardBackgroundAlpha.current,
 ): top.yukonga.miuix.kmp.basic.CardColors {
-    val glass = LocalLiquidGlass.current
-    val adjusted = if (LocalBackgroundImagePath.current.isNotEmpty() || glass) {
-        color.copy(alpha = if (glass) minOf(backgroundAlpha, 0.62f) else backgroundAlpha)
+    val adjusted = if (LocalBackgroundImagePath.current.isNotEmpty()) {
+        color.copy(alpha = backgroundAlpha)
     } else {
         color
     }
@@ -206,9 +202,8 @@ fun backgroundAwareColor(
     color: androidx.compose.ui.graphics.Color,
     backgroundAlpha: Float = LocalCardBackgroundAlpha.current,
 ): androidx.compose.ui.graphics.Color {
-    val glass = LocalLiquidGlass.current
-    return if (LocalBackgroundImagePath.current.isNotEmpty() || glass) {
-        color.copy(alpha = if (glass) minOf(backgroundAlpha, 0.62f) else backgroundAlpha)
+    return if (LocalBackgroundImagePath.current.isNotEmpty()) {
+        color.copy(alpha = backgroundAlpha)
     } else {
         color
     }

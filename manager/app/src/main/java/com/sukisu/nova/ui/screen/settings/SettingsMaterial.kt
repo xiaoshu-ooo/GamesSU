@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import com.sukisu.nova.ui.component.material.LargeFlexibleTopAppBar
@@ -257,76 +258,6 @@ fun SettingPagerMaterial(
                     }
                 )
                 }
-                SettingsAnchor(SettingsSection.ROOT_TOOLS, anchorRequesters) {
-                    SegmentedColumn(
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
-                        content = listOf(
-                            {
-                                SegmentedListItem(
-                                    onClick = actions.onOpenFileManager,
-                                    headlineContent = { Text(stringResource(id = R.string.settings_builtin_manager)) },
-                                    supportingContent = { Text(stringResource(id = R.string.settings_builtin_manager_summary)) },
-                                    leadingContent = { IconTile(Icons.Filled.Description, stringResource(id = R.string.settings_builtin_manager)) },
-                                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                                )
-                            },
-                            {
-                                SegmentedListItem(
-                                    onClick = actions.onOpenShExec,
-                                    headlineContent = { Text(stringResource(id = R.string.settings_sh_exec)) },
-                                    supportingContent = { Text(stringResource(id = R.string.settings_sh_exec_summary)) },
-                                    leadingContent = { IconTile(Icons.Filled.Description, stringResource(id = R.string.settings_sh_exec)) },
-                                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                                )
-                            },
-                            {
-                                SegmentedListItem(
-                                    onClick = actions.onOpenGuard,
-                                    headlineContent = { Text(stringResource(id = R.string.settings_guard)) },
-                                    supportingContent = { Text(stringResource(id = R.string.settings_guard_summary)) },
-                                    leadingContent = { IconTile(Icons.Filled.AdminPanelSettings, stringResource(id = R.string.settings_guard)) },
-                                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                                )
-                            },
-                            {
-                                SegmentedListItem(
-                                    onClick = actions.onOpenTerm,
-                                    headlineContent = { Text(stringResource(id = R.string.settings_term)) },
-                                    supportingContent = { Text(stringResource(id = R.string.settings_term_summary)) },
-                                    leadingContent = { IconTile(Icons.Filled.DeveloperMode, stringResource(id = R.string.settings_term)) },
-                                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                                )
-                            },
-                            {
-                                SegmentedSwitchItem(
-                                    icon = Icons.Filled.Security,
-                                    title = stringResource(id = R.string.settings_disguise),
-                                    summary = stringResource(id = R.string.settings_disguise_summary),
-                                    checked = uiState.disguiseEnabled,
-                                    onCheckedChange = actions.onSetDisguiseEnabled,
-                                )
-                            },
-                            {
-                                SegmentedListItem(
-                                    onClick = actions.onOpenDisguiseWebUi,
-                                    headlineContent = { Text(stringResource(id = R.string.settings_disguise_open_webui)) },
-                                    supportingContent = { Text(stringResource(id = R.string.settings_disguise_password_summary)) },
-                                    leadingContent = { IconTile(Icons.Filled.DeveloperMode, stringResource(id = R.string.settings_disguise_open_webui)) },
-                                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                                )
-                            },
-                            {
-                                SegmentedSwitchItem(
-                                    icon = Icons.Filled.Security,
-                                    title = stringResource(id = R.string.settings_hide_app),
-                                    summary = stringResource(id = R.string.settings_hide_app_summary),
-                                    checked = uiState.hideAppEnabled,
-                                    onCheckedChange = actions.onSetHideAppEnabled,
-                                )
-                            },
-                        )
-                    )
-                }
                 SettingsAnchor(SettingsSection.EXTENSIONS, anchorRequesters) {
                 SegmentedColumn(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
@@ -347,6 +278,83 @@ fun SettingPagerMaterial(
                     }
                 )
                 }
+                SegmentedColumn(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
+                    content = listOf(
+                        {
+                            SegmentedListItem(
+                                onClick = actions.onOpenFileManager,
+                                headlineContent = { Text(stringResource(id = R.string.settings_builtin_manager)) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_builtin_manager_summary)) },
+                                leadingContent = { Icon(Icons.Filled.Description, stringResource(id = R.string.settings_builtin_manager)) },
+                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                            )
+                        },
+                        {
+                            SegmentedListItem(
+                                onClick = actions.onOpenShExec,
+                                headlineContent = { Text(stringResource(id = R.string.settings_sh_exec)) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_sh_exec_summary)) },
+                                leadingContent = { Icon(Icons.Filled.Description, stringResource(id = R.string.settings_sh_exec)) },
+                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                            )
+                        },
+                        {
+                            SegmentedListItem(
+                                onClick = actions.onOpenGuard,
+                                headlineContent = { Text(stringResource(id = R.string.settings_guard)) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_guard_summary)) },
+                                leadingContent = { Icon(Icons.Filled.Description, stringResource(id = R.string.settings_guard)) },
+                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                            )
+                        },
+                        {
+                            SegmentedListItem(
+                                onClick = actions.onOpenTerm,
+                                headlineContent = { Text(stringResource(id = R.string.settings_term)) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_term_summary)) },
+                                leadingContent = { Icon(Icons.Filled.Description, stringResource(id = R.string.settings_term)) },
+                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                            )
+                        },
+                        {
+                            SegmentedSwitchItem(
+                                icon = Icons.Filled.VisibilityOff,
+                                title = stringResource(id = R.string.settings_disguise),
+                                summary = stringResource(id = R.string.settings_disguise_summary),
+                                checked = uiState.disguiseEnabled,
+                                onCheckedChange = actions.onSetDisguiseEnabled
+                            )
+                        },
+                        {
+                            SegmentedListItem(
+                                onClick = actions.onOpenDisguiseWebUi,
+                                headlineContent = { Text(stringResource(id = R.string.settings_disguise_open_webui)) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_disguise_password_summary)) },
+                                leadingContent = { Icon(Icons.Filled.DeveloperMode, stringResource(id = R.string.settings_disguise_open_webui)) },
+                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                            )
+                        },
+                        {
+                            SegmentedSwitchItem(
+                                icon = Icons.Filled.Security,
+                                title = stringResource(id = R.string.settings_hide_app),
+                                summary = stringResource(id = R.string.settings_hide_app_summary),
+                                checked = uiState.hideAppEnabled,
+                                onCheckedChange = actions.onSetHideAppEnabled
+                            )
+                        },
+                        {
+                            SegmentedListItem(
+                                onClick = actions.onOpenModuleBackground,
+                                headlineContent = { Text(stringResource(id = R.string.module_background_title)) },
+                                supportingContent = { Text(stringResource(id = R.string.module_background_summary)) },
+                                leadingContent = { Icon(Icons.Filled.Palette, stringResource(id = R.string.module_background_title)) },
+                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                            )
+                        }
+                    )
+                )
                 val toolsTitle = customText(CustomTextKey.PAGE_TOOLS)
                 SettingsAnchor(SettingsSection.TOOLS, anchorRequesters) {
                 SegmentedColumn(

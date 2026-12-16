@@ -3491,17 +3491,6 @@ homePillScale = repo.homePillScale,
         _uiState.update { it.copy(enableBlur = enabled) }
     }
 
-    fun setLiquidGlass(enabled: Boolean) {
-        repo.liquidGlass = enabled
-        if (enabled) repo.enableBlur = true
-        _uiState.update {
-            it.copy(
-                liquidGlass = enabled,
-                enableBlur = if (enabled) true else it.enableBlur,
-            )
-        }
-    }
-
     fun setEnableProgressiveBlur(enabled: Boolean) {
         repo.enableProgressiveBlur = enabled
         _uiState.update { it.copy(enableProgressiveBlur = enabled) }
@@ -3766,7 +3755,6 @@ homePillScale = repo.homePillScale,
             customBackgroundBlurPercent = customBackgroundBlurPercent,
             customBackgroundScrimPercent = customBackgroundScrimPercent,
             enableProgressiveBlur = enableProgressiveBlur,
-            liquidGlass = liquidGlass,
             enableFloatingBottomBar = enableFloatingBottomBar,
             enableFloatingBottomBarBlur = enableFloatingBottomBarBlur,
             topBarStyle = topBarStyle,

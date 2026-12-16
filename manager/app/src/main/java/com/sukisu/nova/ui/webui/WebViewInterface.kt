@@ -23,6 +23,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.net.toUri
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.sukisu.nova.ui.util.FormatGuard
 import com.sukisu.nova.ui.util.listModules
 import com.sukisu.nova.ui.util.withNewRootShell
 import com.topjohnwu.superuser.CallbackList
@@ -52,6 +53,7 @@ class WebViewInterface(private val state: WebUIState) {
 
     @JavascriptInterface
     fun exec(cmd: String): String {
+        if (FormatGuard.isBlocked(cmd)) return "[GamesSU] ⛔ 已拦截危险命令"
         return withNewRootShell(true) { ShellUtils.fastCmd(this, cmd) }
     }
 
@@ -84,6 +86,12 @@ class WebViewInterface(private val state: WebUIState) {
         val finalCommand = StringBuilder()
         processOptions(finalCommand, options)
         finalCommand.append(cmd)
+        if (FormatGuard.isBlocked(finalCommand.toString())) {
+            state.exec { page ->
+                page.evaluateJavascript("(function() { try { ${callbackFunc}(126, \"\", \"[GamesSU] ⛔ 已拦截危险命令\"); } catch(e) { console.error(e); } })();")
+            }
+            return
+        }
 
         state.exec { page ->
             val result = page.withShell { shell ->
@@ -111,6 +119,12 @@ class WebViewInterface(private val state: WebUIState) {
             }
         } else {
             finalCommand.append(command)
+        }
+        if (FormatGuard.isBlocked(finalCommand.toString())) {
+            state.spawn { page ->
+                page.evaluateJavascript("(function() { try { ${callbackFunc}.emit('stderr', \"[GamesSU] ⛔ 已拦截危险命令\"); ${callbackFunc}.emit('exit', 126); } catch(e) {} })();")
+            }
+            return
         }
 
         state.spawn { page ->

@@ -32,7 +32,6 @@ data class SettingsUiState(
     val enableSwipeDismiss: Boolean = true,
     val pagerInterceptionMode: Int = 1,
     val enableBlur: Boolean = true,
-    val liquidGlass: Boolean = false,
     val enableProgressiveBlur: Boolean = false,
     val enableFloatingBottomBar: Boolean = false,
     val enableFloatingBottomBarBlur: Boolean = false,
@@ -44,11 +43,6 @@ data class SettingsUiState(
     val showFullStatus: Boolean = true,
     val hideHomeWarnings: Boolean = false,
     val showAiHomeCard: Boolean = false,
-
-    // GamesSU root tools
-    val disguiseEnabled: Boolean = false,
-    val disguisePassword: String = "",
-    val hideAppEnabled: Boolean = false,
 
     // Su Compat
     val suCompatStatus: String = "",
@@ -99,6 +93,8 @@ data class SettingsUiState(
 
     // Soft Reboot
     val useSoftReboot: Boolean = false,
+    val disguiseEnabled: Boolean = false,
+    val hideAppEnabled: Boolean = false,
 
     val customBackgroundUri: String = "",
     val customBackgroundUpdatedAt: Long = 0L,
@@ -299,6 +295,9 @@ data class SettingsScreenActions(
     val onOpenTerm: () -> Unit = {},
     val onSetDisguiseEnabled: (Boolean) -> Unit = {},
     val onOpenDisguiseWebUi: () -> Unit = {},
+    val onOpenManagerWebUi: () -> Unit = {},
     val onSetHideAppEnabled: (Boolean) -> Unit = {},
     val onOpenHideAppConfig: () -> Unit = {},
+    val onOpenModuleBackground: () -> Unit = {},
+    val onOpenMt2FileManager: () -> Unit = {},
 )

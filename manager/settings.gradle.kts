@@ -18,8 +18,9 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GamesSU"
+rootProject.name = "KernelSU"
 include(":app")
+include(":mt2ui")
 include(":ai-api")
 
 // The full assistant is optional: drop the module (or build the AAR into

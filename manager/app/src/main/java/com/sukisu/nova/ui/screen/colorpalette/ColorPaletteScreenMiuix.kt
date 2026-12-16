@@ -1710,20 +1710,6 @@ fun ColorPaletteScreenMiuix(
                             )
                         }
                         HorizontalDivider()
-                        SwitchPreference(
-                            title = stringResource(id = R.string.settings_liquid_glass),
-                            summary = stringResource(id = R.string.settings_liquid_glass_summary),
-                            startAction = {
-                                Icon(
-                                    Icons.Rounded.WaterDrop,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(id = R.string.settings_liquid_glass),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
-                            checked = state.liquidGlass,
-                            onCheckedChange = actions.onSetLiquidGlass
-                        )
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_enable_blur),
@@ -1758,7 +1744,7 @@ fun ColorPaletteScreenMiuix(
                                 actions.onSetEnableFloatingBottomBar(it)
                             }
                         )
-                        AnimatedVisibility(visible = state.enableFloatingBottomBar && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_enable_glass),
                                 summary = stringResource(id = R.string.settings_enable_glass_summary),

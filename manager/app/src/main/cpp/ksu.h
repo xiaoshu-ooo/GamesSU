@@ -58,9 +58,6 @@ int set_mount_hide_enabled(bool enabled);
 
 bool is_mount_hide_enabled();
 
-bool set_block_guard_enabled(bool enabled);
-bool is_block_guard_enabled();
-
 // AVC log spoof
 int set_avc_spoof_enabled(bool enabled);
 bool is_avc_spoof_enabled();

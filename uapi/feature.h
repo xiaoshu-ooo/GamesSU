@@ -18,7 +18,6 @@ enum ksu_feature_id {
     KSU_FEATURE_MOUNT_HIDE = 16,
 
     KSU_FEATURE_AVC_SPOOF = 10003,
-    /** 防格机：块设备/关键分区写保护（启用后运行期不可关闭）。 */
     KSU_FEATURE_BLOCK_GUARD = 10004,
 
     KSU_FEATURE_MAX

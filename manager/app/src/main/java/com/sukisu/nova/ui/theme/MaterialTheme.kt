@@ -93,7 +93,7 @@ fun MaterialKernelSUTheme(
 
     val animatedColorScheme = colorScheme.animateAsState()
 
-    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty() || LocalLiquidGlass.current
+    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val cardAlpha = LocalCardBackgroundAlpha.current
     // Default Card/Surface containers bypass backgroundAwareColor(), so apply the card opacity
     // to the card surface roles themselves. Menu/dialog/sheet tokens stay opaque: making them

@@ -1,11 +1,15 @@
 package com.sukisu.nova.ui.screen.settings
 
+import android.content.Intent
+
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.Dp
@@ -13,12 +17,11 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import android.content.Intent
-import com.sukisu.nova.ksuApp
 import com.sukisu.nova.data.disguise.DisguiseManager
 import com.sukisu.nova.data.system.HideAppModule
-import com.sukisu.nova.ui.webui.manager.ManagerWebUIActivity
 import com.sukisu.nova.ui.LocalUiMode
+import com.sukisu.nova.ui.webui.manager.ManagerWebUIActivity
+import bin.mt2.plus.activity.MainActivity as Mt2FileManagerActivity
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.navigation3.Navigator
 import com.sukisu.nova.ui.navigation3.Route
@@ -40,14 +43,10 @@ fun SettingPager(
     } else {
         viewModel()
     }
-    val baseUiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val disguiseState by DisguiseManager.state.collectAsStateWithLifecycle()
-    val uiState = baseUiState.copy(
-        disguiseEnabled = disguiseState.enabled,
-        disguisePassword = disguiseState.password,
-        hideAppEnabled = HideAppModule.isHideEnabled(),
-    )
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pageRequest by mainViewModel.pageRequest.collectAsStateWithLifecycle()
+    val disguiseState by DisguiseManager.state.collectAsStateWithLifecycle()
+    var hideAppEnabled by remember { androidx.compose.runtime.mutableStateOf(HideAppModule.isEnabled()) }
     val sectionRequest = pageRequest?.takeIf {
         it.page == MainPagerConfig.LAST_PAGE_INDEX && isCurrentPage
     }
@@ -70,10 +69,9 @@ fun SettingPager(
 
 
     fun openManagerWebUi(page: String? = null) {
-        val intent = Intent(ksuApp, ManagerWebUIActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(context, ManagerWebUIActivity::class.java)
         if (page != null) intent.putExtra("page", page)
-        ksuApp.startActivity(intent)
+        context.startActivity(intent)
     }
 
     val actions = SettingsScreenActions(
@@ -108,31 +106,35 @@ fun SettingPager(
         onOpenSusfsConfig = { navigator.push(Route.SuSFS()) },
         onOpenExtensions = { navigator.push(Route.Extensions) },
         onOpenBuiltinZygisk = { navigator.push(Route.BuiltinZygisk) },
-        onOpenFileManager = { openManagerWebUi("file") },
+        onOpenFileManager = { context.startActivity(Intent(context, Mt2FileManagerActivity::class.java)) },
         onOpenShExec = { openManagerWebUi("sh") },
         onOpenGuard = { openManagerWebUi("guard") },
         onOpenTerm = { openManagerWebUi("term") },
-        onSetDisguiseEnabled = { enabled ->
-            if (enabled) DisguiseManager.enable(null) else DisguiseManager.disable()
-        },
+        onSetDisguiseEnabled = { enabled -> if (enabled) DisguiseManager.enable(null) else DisguiseManager.disable() },
         onOpenDisguiseWebUi = { openManagerWebUi("disguise") },
+        onOpenManagerWebUi = { openManagerWebUi("disguise") },
         onSetHideAppEnabled = { enabled ->
-            HideAppModule.setHideEnabled(enabled)
-            if (enabled) openManagerWebUi("hide")
+            hideAppEnabled = HideAppModule.setEnabled(enabled)
+            if (enabled && hideAppEnabled) openManagerWebUi("hide")
         },
         onOpenHideAppConfig = { openManagerWebUi("hide") },
+        onOpenModuleBackground = { navigator.push(Route.ModuleBackground) },
+    )
+    val effectiveUiState = uiState.copy(
+        disguiseEnabled = disguiseState.enabled,
+        hideAppEnabled = hideAppEnabled,
     )
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> SettingPagerMiuix(
-            uiState = uiState,
+            uiState = effectiveUiState,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
             sectionRequest = sectionRequest,
             onSectionConsumed = { token -> mainViewModel.consumePageRequest(token) },
         )
         UiMode.Material -> SettingPagerMaterial(
-            uiState = uiState,
+            uiState = effectiveUiState,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
             sectionRequest = sectionRequest,

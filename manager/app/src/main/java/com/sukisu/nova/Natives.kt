@@ -117,10 +117,6 @@ object Natives {
     external fun isSelinuxHideEnabled(): Boolean
     external fun setSelinuxHideEnabled(enabled: Boolean): Int
 
-    /** 防格机内核层：block_guard 一旦开启，运行期拒绝任何 ioctl 关闭。 */
-    external fun isBlockGuardEnabled(): Boolean
-    external fun setBlockGuardEnabled(enabled: Boolean): Boolean
-
     
     external fun isAvcSpoofEnabled(): Boolean
     external fun setAvcSpoofEnabled(enabled: Boolean): Boolean

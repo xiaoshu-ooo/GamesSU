@@ -16,15 +16,14 @@ extra["androidTargetCompatibility"] = JavaVersion.VERSION_21
 extra["managerVersionCode"] = 352767
 extra["managerVersionName"] = "3.1.0"
 
-fun getGitCommitCount(): Int = runCatching {
+fun getGitCommitCount(): Int {
     val process = Runtime.getRuntime().exec(arrayOf("git", "rev-list", "--count", "HEAD"))
-    process.inputStream.bufferedReader().use { it.readText().trim().toInt() }
-}.getOrDefault(0)
+    return process.inputStream.bufferedReader().use { it.readText().trim().toInt() }
+}
 
-private fun git(vararg args: String): String = runCatching {
+private fun git(vararg args: String): String =
     Runtime.getRuntime().exec(arrayOf("git") + args)
         .inputStream.bufferedReader().use { it.readText().trim() }
-}.getOrDefault("")
 
 fun getGitDescribe(): String {
     // Only version tags. The repository also carries the rolling `manager-ci`

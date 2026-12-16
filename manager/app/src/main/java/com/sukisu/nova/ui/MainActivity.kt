@@ -126,6 +126,7 @@ import com.sukisu.nova.ui.screen.install.InstallScreen
 import com.sukisu.nova.ui.screen.kernelmodules.KernelModulesScreen
 import com.sukisu.nova.ui.screen.kpm.KpmScreen
 import com.sukisu.nova.ui.screen.module.ModulePager
+import com.sukisu.nova.ui.screen.modulebackground.ModuleBackgroundScreen
 import com.sukisu.nova.ui.screen.modulerepo.ModuleRepoDetailScreen
 import com.sukisu.nova.ui.screen.modulerepo.ModuleRepoScreen
 import com.sukisu.nova.ui.screen.scriptrun.ScriptRunScreen
@@ -142,7 +143,6 @@ import com.sukisu.nova.ui.theme.AiAssistantMaterialTheme
 import com.sukisu.nova.ui.theme.KernelSUTheme
 import com.sukisu.nova.ui.theme.LocalColorMode
 import com.sukisu.nova.ui.theme.LocalEnableBlur
-import com.sukisu.nova.ui.theme.LocalLiquidGlass
 import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBar
 import com.sukisu.nova.ui.theme.LocalEnableFloatingBottomBarBlur
 import com.sukisu.nova.ui.theme.LocalEnableNavigationBadge
@@ -300,21 +300,17 @@ class MainActivity : ComponentActivity() {
                 LocalDensity provides density,
                 LocalColorMode provides appSettings.colorMode.value,
                 LocalAppSettings provides themedAppSettings,
-                LocalEnableBlur provides (uiState.enableBlur || uiState.liquidGlass),
-                LocalLiquidGlass provides uiState.liquidGlass,
+                LocalEnableBlur provides uiState.enableBlur,
                 LocalEnableProgressiveBlur provides uiState.enableProgressiveBlur,
-                LocalEnableFloatingBottomBar provides uiState.enableFloatingBottomBar,
+                LocalEnableFloatingBottomBar provides (uiState.enableFloatingBottomBar || uiState.enableFloatingBottomBarBlur),
                 LocalEnableFloatingBottomBarBlur provides uiState.enableFloatingBottomBarBlur,
-                LocalTopBarStyle provides TopBarStyle.fromValue(uiState.topBarStyle),
+                LocalTopBarStyle provides if (uiState.enableFloatingBottomBarBlur) TopBarStyle.FLOATING_GLASS else TopBarStyle.fromValue(uiState.topBarStyle),
                 LocalEnableNavigationBadge provides uiState.enableNavigationBadge,
                 LocalModuleDescriptionMaxLines provides uiState.moduleDescriptionMaxLines,
                 LocalBackgroundImagePath provides effectiveBackgroundPath,
                 LocalDynamicWallpaperActive provides hasDynamicWallpaper,
                 LocalAppBackgroundBackdrop provides appBackgroundBackdrop.takeIf { captureAppBackground },
-                LocalCardBackgroundAlpha provides (
-                    if (uiState.liquidGlass) minOf(uiState.cardBackgroundAlphaPercent / 100f, 0.45f)
-                    else uiState.cardBackgroundAlphaPercent / 100f
-                ),
+                LocalCardBackgroundAlpha provides (uiState.cardBackgroundAlphaPercent / 100f),
                 LocalUiMode provides uiMode,
                 LocalCustomTexts provides uiState.customTexts,
             ) {
@@ -458,6 +454,7 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.Kpm>(swipeDismiss = swipeDismiss)  { KpmScreen() }
                                 entry<Route.SuSFS>(swipeDismiss = swipeDismiss)  { key -> SuSFSScreen(key.tab) }
                                 entry<Route.Tool>(swipeDismiss = swipeDismiss)  { ToolsScreen() }
+                                entry<Route.ModuleBackground>(swipeDismiss = swipeDismiss) { ModuleBackgroundScreen() }
                                 entry<Route.UmountManager>(swipeDismiss = swipeDismiss)  { UmountManagerScreen() }
                                 entry<Route.KernelModules>(swipeDismiss = swipeDismiss)  { KernelModulesScreen() }
                                 entry<Route.DynamicManagers>(swipeDismiss = swipeDismiss) { DynamicManagersScreen() }

@@ -11,7 +11,6 @@ object SettingsSection {
     const val PROFILE_TEMPLATES = "profile_templates"
     const val EXTENSIONS = "extensions"
     const val TOOLS = "tools"
-    const val ROOT_TOOLS = "root_tools"
     const val TEMPORARY_ROOT = "temporary_root"
     const val SECURITY = "security"
     const val MODULE_BEHAVIOUR = "module_behaviour"
@@ -41,7 +40,7 @@ object SettingsSection {
 
     
     val ALL: Set<String> = setOf(
-        GENERAL, PROFILE_TEMPLATES, EXTENSIONS, TOOLS, ROOT_TOOLS, TEMPORARY_ROOT, SECURITY,
+        GENERAL, PROFILE_TEMPLATES, EXTENSIONS, TOOLS, TEMPORARY_ROOT, SECURITY,
         MODULE_BEHAVIOUR, UNINSTALL, DIAGNOSTICS,
         SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
         ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,
@@ -55,7 +54,6 @@ object SettingsSection {
         PROFILE_TEMPLATES -> PROFILE_TEMPLATES
         EXTENSIONS -> EXTENSIONS
         TOOLS -> TOOLS
-        ROOT_TOOLS -> ROOT_TOOLS
         TEMPORARY_ROOT -> TEMPORARY_ROOT
         SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
         ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,

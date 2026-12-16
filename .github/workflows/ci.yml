@@ -1,247 +1,25 @@
 name: CI
 
-# Push and pull-request pipeline. release.yml handles tags; this one covers the
-# everyday case so a commit that touches the manager, the kernel module or ksud
-# actually builds something.
-#
-# Forgejo ignores `if:` on a job that uses a reusable workflow, so the stages
-# cannot be skipped by a condition. `generate-key` therefore always runs and only
-# produces a key for pull requests; the rest of the chain relies on step-level
-# conditions inside each called workflow.
 on:
   push:
-    branches: [ "main", "dev" ]
-    paths:
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/build-lkm.yml'
-      - '.github/workflows/ddk-lkm.yml'
-      - '.github/workflows/ksud.yml'
-      - '.github/workflows/ksuinit.yml'
-      - '.github/workflows/manager.yml'
-      - '.github/workflows/publish.yml'
-      - '.github/workflows/builtzygisk.yml'
-      - '.github/image/**'
-      - '.github/scripts/ci/**'
-      - '.github/scripts/setup-rust-build.sh'
-      - '.github/riscv64-cargo.toml'
-      - '.github/scripts/upload-telegram.sh'
-      - 'repack_apk.py'
-      - 'split_apk_by_arch.py'
-      - 'manager/**'
-      - 'kernel/**'
-      - 'userspace/**'
-      - 'external/BuiltZygisk'
-      - 'external/BuiltZygisk/**'
-      - '.gitmodules'
-      - 'Cargo.lock'
-      - 'Cargo.toml'
+    branches: [ main, dev ]
   pull_request:
-    branches: [ "main", "dev" ]
-    paths:
-      - '.github/workflows/ci.yml'
-      - '.github/workflows/build-lkm.yml'
-      - '.github/workflows/ddk-lkm.yml'
-      - '.github/workflows/ksud.yml'
-      - '.github/workflows/ksuinit.yml'
-      - '.github/workflows/manager.yml'
-      - '.github/workflows/publish.yml'
-      - '.github/workflows/builtzygisk.yml'
-      - '.github/image/**'
-      - '.github/scripts/ci/**'
-      - '.github/scripts/setup-rust-build.sh'
-      - '.github/riscv64-cargo.toml'
-      - '.github/scripts/upload-telegram.sh'
-      - 'repack_apk.py'
-      - 'split_apk_by_arch.py'
-      - 'manager/**'
-      - 'kernel/**'
-      - 'userspace/**'
-      - 'external/BuiltZygisk'
-      - 'external/BuiltZygisk/**'
-      - '.gitmodules'
-      - 'Cargo.lock'
-      - 'Cargo.toml'
+    branches: [ main, dev ]
   workflow_dispatch:
-    inputs:
-      full:
-        description: 'Run the full self-hosted pipeline (needs android runner + /ci/tools)'
-        required: false
-        default: false
-        type: boolean
+
+permissions:
+  contents: read
 
 jobs:
-
-  # Pull requests are signed with a throwaway key so a PR can never produce an
-  # APK that looks like a release build. The job runs on every event (an `if:`
-  # here would make the whole reusable chain un-runnable); the steps are gated.
-  generate-key:
-    if: ${{ inputs.full == true }}
-    runs-on: ubuntu-latest
-    outputs:
-      expected_size: ${{ steps.extract.outputs.expected_size }}
-      expected_hash: ${{ steps.extract.outputs.expected_hash }}
-      keystore: ${{ steps.gen.outputs.keystore }}
-      keystore_password: ${{ steps.gen.outputs.keystore_password }}
-      key_password: ${{ steps.gen.outputs.key_password }}
-    steps:
-      # Runs on every event and always writes the outputs: a skipped step leaves
-      # the keys absent, and jobs that reference needs.generate-key.outputs.*
-      # then fail to plan ("task generate-key has no output expected_size").
-      - name: Generate temporary keystore
-        id: gen
-        run: |
-          set -eux
-          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
-            echo "keystore=" >> "$GITHUB_OUTPUT"
-            echo "keystore_password=" >> "$GITHUB_OUTPUT"
-            echo "key_password=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          KEYSTORE_PASSWORD=$(openssl rand -hex 32)
-          KEY_PASSWORD=$(openssl rand -hex 32)
-
-          echo "keystore_password=$KEYSTORE_PASSWORD" >> "$GITHUB_OUTPUT"
-          echo "key_password=$KEY_PASSWORD" >> "$GITHUB_OUTPUT"
-
-          keytool -genkeypair \
-            -alias pr-key \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 1 \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -keypass "$KEY_PASSWORD" \
-            -dname "CN=KernelSU PR Build" \
-            -storetype JKS \
-            -keystore pr-key.jks
-
-          echo "keystore=$(base64 -w 0 pr-key.jks)" >> "$GITHUB_OUTPUT"
-
-      - name: Extract certificate hash and size
-        id: extract
-        env:
-          STORE_PASS: ${{ steps.gen.outputs.keystore_password }}
-        run: |
-          set -eux
-          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
-            echo "expected_size=" >> "$GITHUB_OUTPUT"
-            echo "expected_hash=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          keytool -exportcert \
-            -alias pr-key \
-            -keystore pr-key.jks \
-            -storepass "$STORE_PASS" \
-            -file pr-cert.der
-
-          SIZE_DEC=$(stat -c%s pr-cert.der)
-          SIZE_HEX=$(printf '0x%04x' "$SIZE_DEC")
-          echo "expected_size=$SIZE_HEX" >> "$GITHUB_OUTPUT"
-
-          HASH=$(sha256sum pr-cert.der | awk '{print $1}')
-          echo "expected_hash=$HASH" >> "$GITHUB_OUTPUT"
-
-          echo "Certificate size: $SIZE_HEX ($SIZE_DEC bytes)"
-          echo "Certificate hash: $HASH"
-
-  determine-version:
-    if: ${{ inputs.full == true }}
-    runs-on: ubuntu-latest
-    outputs:
-      version_code: ${{ steps.version.outputs.version_code }}
-    steps:
-      - name: Checkout
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: /ci/tools/bin/ci-checkout
-
-      - name: Calculate version code
-        id: version
-        run: |
-          set -eux
-          COMMIT_COUNT=$(git rev-list --count refs/remotes/origin/main)
-          VERSION_CODE=$((30000 + COMMIT_COUNT + 996))
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "KernelSU version code: $VERSION_CODE (main commits: $COMMIT_COUNT)"
-
-      # The run page lists jobs but draws no dependencies (forgejo#12717), so the
-      # shape is written where Forgejo 17 does render it: the job summary.
-      - name: Write the pipeline graph
-        run: |
-          set -eux
-          . "${GITHUB_WORKSPACE}/.github/scripts/ci/common.sh"
-          ci_summary_graph "流水线" \
-            generate-key:build-lkm \
-            determine-version:build-lkm \
-            build-lkm:build-ksud \
-            build-ksuinit:build-ksud \
-            build-builtzygisk:build-ksud \
-            build-ksud:manager \
-            generate-key:manager \
-            manager:publish
-
-  build-lkm:
-    if: ${{ inputs.full == true }}
-    needs: [generate-key, determine-version]
-    uses: ./.github/workflows/build-lkm.yml
-    with:
-      expected_size: ${{ needs.generate-key.outputs.expected_size || '' }}
-      expected_hash: ${{ needs.generate-key.outputs.expected_hash || '' }}
-      version_code: ${{ needs.determine-version.outputs.version_code }}
-      release_build: false
-    # ddk-lkm archives its .ko files on CNB, so the token has to reach it.
-    secrets: inherit
-
-  build-ksuinit:
-    if: ${{ inputs.full == true }}
-    uses: ./.github/workflows/ksuinit.yml
-    secrets: inherit
-
-  build-builtzygisk:
-    if: ${{ inputs.full == true }}
-    uses: ./.github/workflows/builtzygisk.yml
-    secrets: inherit
-
-  build-ksud:
-    if: ${{ inputs.full == true }}
-    needs: [build-lkm, build-ksuinit, build-builtzygisk]
-    uses: ./.github/workflows/ksud.yml
-    with:
-      pack_lkm: true
-      pack_ksuinit: true
-      pack_builtzygisk: true
-    secrets: inherit
-
-  manager:
-    if: ${{ inputs.full == true }}
-    needs: [generate-key, build-ksud]
-    uses: ./.github/workflows/manager.yml
-    with:
-      artifacts_run: ''
-      keystore: ${{ needs.generate-key.outputs.keystore }}
-      keystore_password: ${{ needs.generate-key.outputs.keystore_password }}
-      key_password: ${{ needs.generate-key.outputs.key_password }}
-      release_build: false
-    secrets: inherit
-
-  # Default path for GitHub-hosted runners. Builds ksud + Manager APK only.
-  # The original self-hosted full pipeline above runs when dispatching with
-  # `-f full=true` on an `android` runner that has /ci/tools installed.
-  manager-hosted:
-    name: Build GamesSU Manager APK (GitHub hosted)
-    if: ${{ inputs.full != true }}
+  build-manager:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    permissions:
-      contents: read
-    env:
-      KSU_PACKAGE_NAME: mark.shu.galgame
-      ANDROID_NDK_VERSION: 29.0.14206865
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -249,86 +27,81 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android SDK packages
-        shell: bash
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android packages
         run: |
-          set -eux
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          SDKMANAGER="$(command -v sdkmanager || true)"
-          if [ -z "$SDKMANAGER" ]; then
-            SDKMANAGER="$(find "$SDK_ROOT" -type f -path '*/bin/sdkmanager' 2>/dev/null | sort -V | tail -n1)"
-          fi
-          test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install \
+            "platform-tools" \
             "platforms;android-37.0" \
             "build-tools;37.0.0" \
-            "ndk;${ANDROID_NDK_VERSION}" \
             "cmake;3.22.1" \
-            "cmake;3.31.6"
-          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+            "cmake;3.31.6" \
+            "ndk;29.0.14206865"
 
-      - name: Install Rust targets
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-
-      - name: Install bindgen dependency
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libclang-dev
-
-      - name: Build ksud for manager ABIs
-        shell: bash
+      - name: Build libksud.so for manager
+        env:
+          CARGO_BUILD_JOBS: '4'
         run: |
           set -eux
-          for target in \
-            aarch64-linux-android \
-            armv7-linux-androideabi \
-            x86_64-linux-android
-          do
-            source .github/scripts/setup-rust-build.sh "$target" 26
-            cargo build --target "$target" --release \
-              --manifest-path userspace/ksud/Cargo.toml
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          test -d "$ANDROID_NDK_HOME"
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          for target in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
+            echo "=== building ksud for $target ==="
+            (
+              . .github/scripts/setup-rust-build.sh "$target" 26
+              cargo build --target "$target" --release --manifest-path userspace/ksud/Cargo.toml
+            )
           done
+          mkdir -p manager/app/src/main/jniLibs/arm64-v8a \
+                   manager/app/src/main/jniLibs/armeabi-v7a \
+                   manager/app/src/main/jniLibs/x86_64
+          cp target/aarch64-linux-android/release/ksud manager/app/src/main/jniLibs/arm64-v8a/libksud.so
+          cp target/armv7-linux-androideabi/release/ksud manager/app/src/main/jniLibs/armeabi-v7a/libksud.so
+          cp target/x86_64-linux-android/release/ksud manager/app/src/main/jniLibs/x86_64/libksud.so
+          ls -lh manager/app/src/main/jniLibs/*/libksud.so
 
-      - name: Put ksud into manager jniLibs
-        shell: bash
+      - name: Prepare signing key
+        working-directory: manager
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE || secrets.MILKSU_RELEASE_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'gamesu' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD || 'gamesu123456' }}
         run: |
-          set -eux
-          mkdir -p \
-            manager/app/src/main/jniLibs/arm64-v8a \
-            manager/app/src/main/jniLibs/armeabi-v7a \
-            manager/app/src/main/jniLibs/x86_64
-          cp target/aarch64-linux-android/release/ksud \
-            manager/app/src/main/jniLibs/arm64-v8a/libksud.so
-          cp target/armv7-linux-androideabi/release/ksud \
-            manager/app/src/main/jniLibs/armeabi-v7a/libksud.so
-          cp target/x86_64-linux-android/release/ksud \
-            manager/app/src/main/jniLibs/x86_64/libksud.so
+          set -eu
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > key.jks
+            PASS="${KEYSTORE_PASSWORD:-gamesu123456}"
+          else
+            PASS="${KEYSTORE_PASSWORD:-gamesu123456}"
+            keytool -genkeypair \
+              -alias "${KEY_ALIAS:-gamesu}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "${KEY_PASSWORD:-$PASS}" \
+              -dname "CN=GamesSU" -keystore key.jks
+            KEY_ALIAS="${KEY_ALIAS:-gamesu}"
+          fi
+          {
+            echo "KEYSTORE_FILE=key.jks"
+            echo "KEYSTORE_PASSWORD=$PASS"
+            echo "KEY_ALIAS=${KEY_ALIAS:-gamesu}"
+            echo "KEY_PASSWORD=${KEY_PASSWORD:-$PASS}"
+          } >> gradle.properties
 
-      - name: Build manager APK
-        working-directory: ./manager
+      - name: Build release APK
+        working-directory: manager
         run: |
-          set -eux
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace :app:assembleRelease
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: GamesSU-3.1.0-352767-manager
+          name: GamesSU-manager
           path: manager/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-
-  # Rolling release + Telegram. Pull requests pass publish=false so the reusable
-  # workflow skips signing and uploading entirely.
-  publish:
-    if: ${{ inputs.full == true }}
-    needs: manager
-    uses: ./.github/workflows/publish.yml
-    with:
-      publish: ${{ github.event_name != 'pull_request' }}
-    secrets: inherit

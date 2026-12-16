@@ -1,6 +1,7 @@
 package com.sukisu.nova.ui.screen.settings.tools
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.sukisu.nova.R
+import com.sukisu.nova.ui.gamesui.GamesUIActivity
 import com.sukisu.nova.ui.LocalUiMode
 import com.sukisu.nova.ui.UiMode
 import com.sukisu.nova.ui.navigation3.LocalNavigator
@@ -102,6 +104,12 @@ fun ToolsScreen() {
         },
         onOpenKernelModules = {
             navigator.push(Route.KernelModules)
+        },
+        onOpenGamesUI = {
+            context.startActivity(Intent(context, GamesUIActivity::class.java))
+        },
+        onOpenModuleBackground = {
+            navigator.push(Route.ModuleBackground)
         },
     )
 

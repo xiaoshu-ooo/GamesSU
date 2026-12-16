@@ -379,18 +379,6 @@ Java_com_sukisu_nova_Natives_setMountHideEnabled(JNIEnv *env, jobject thiz, jboo
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_isBlockGuardEnabled(JNIEnv *env, jobject thiz) {
-    return is_block_guard_enabled();
-}
-
-extern "C"
-JNIEXPORT jboolean JNICALL
-Java_com_sukisu_nova_Natives_setBlockGuardEnabled(JNIEnv *env, jobject thiz, jboolean enabled) {
-    return set_block_guard_enabled(enabled);
-}
-
-extern "C"
-JNIEXPORT jboolean JNICALL
 Java_com_sukisu_nova_Natives_isAvcSpoofEnabled(JNIEnv *env, jobject thiz) {
     return is_avc_spoof_enabled();
 }

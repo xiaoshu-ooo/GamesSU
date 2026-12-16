@@ -26,9 +26,9 @@ val managerVersionName = rootProject.extra["managerVersionName"] as String
 
 val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
 val defaultManagerPackageName = "mark.shu.galgame"
-val defaultManagerName = if (isPrBuild) "GamesSU PR" else "GamesSU"
-val managerPackageName = project.findProperty("KSU_PACKAGE_NAME")?.toString() ?: defaultManagerPackageName
-val managerName = project.findProperty("KSU_NAME")?.toString() ?: defaultManagerName
+val defaultManagerName = "GamesSU"
+val managerPackageName = defaultManagerPackageName
+val managerName = defaultManagerName
 
 apksign {
     storeFileProperty = "KEYSTORE_FILE"
@@ -151,9 +151,7 @@ android {
         applicationId = managerPackageName
 
         buildConfigField("boolean", "IS_PR_BUILD", isPrBuild.toString())
-        val commit = runCatching {
-            providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.get().trim()
-        }.getOrDefault("dev")
+        val commit = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.get().trim()
         buildConfigField("String", "MANAGER_COMMIT", "\"$commit\"")
         resValue("string", "app_name", managerName)
 
@@ -202,6 +200,7 @@ base {
 }
 
 dependencies {
+    implementation(project(":mt2ui"))
     // java.time and java.nio.file are used throughout the manager but only exist
     // from Android 8.0; desugaring keeps them available on Android 7.
     coreLibraryDesugaring(libs.desugar.jdk.libs.nio)

@@ -42,7 +42,7 @@ object BuiltinAppIcons {
             id = KERNELSU_ID,
             nameRes = R.string.app_icon_builtin_kernelsu,
             iconRes = R.mipmap.ic_launcher_alt,
-            foregroundRes = R.drawable.ic_launcher_foreground_alt,
+            foregroundRes = R.drawable.ic_launcher_foreground,
             aliasClassName = mainActivityName + "Alias",
         ),
         BuiltinAppIcon(
@@ -56,7 +56,7 @@ object BuiltinAppIcons {
             id = ZAKO_ID,
             nameRes = R.string.app_icon_builtin_zako,
             iconRes = R.mipmap.ic_launcher_zako,
-            foregroundRes = R.drawable.ic_launcher_foreground_zako,
+            foregroundRes = R.drawable.ic_launcher_foreground,
             aliasClassName = mainActivityName + "AliasZako",
         ),
     )
@@ -69,15 +69,6 @@ object BuiltinAppIcons {
         icon: BuiltinAppIcon,
         dynamicColor: Boolean = false,
     ) {
-        if (isLauncherHidden(context)) return
-        applyInternal(context, icon, dynamicColor)
-    }
-
-    private fun applyInternal(
-        context: Context,
-        icon: BuiltinAppIcon,
-        dynamicColor: Boolean,
-    ) {
         val pm = context.packageManager
         val main = ComponentName(context, mainActivityName)
         val selectedClass = componentClassName(icon, dynamicColor)
@@ -88,22 +79,6 @@ object BuiltinAppIcons {
         allAliasClassNames()
             .filter { it != selectedClass }
             .forEach { setEnabled(pm, ComponentName(context, it), false) }
-    }
-
-    /** True when the user hid the launcher through 伪装 / 注入. */
-    fun isLauncherHidden(context: Context): Boolean =
-        allAliasClassNames().none { isComponentEnabled(context.packageManager, ComponentName(context, it)) }
-
-    /** Disable every launcher alias (the manager itself stays enabled). */
-    fun hideLauncher(context: Context): Boolean = runCatching {
-        val pm = context.packageManager
-        allAliasClassNames().forEach { setEnabled(pm, ComponentName(context, it), false) }
-        true
-    }.getOrDefault(false)
-
-    /** Restore the launcher alias that matches the selected icon. */
-    fun restoreLauncher(context: Context, icon: BuiltinAppIcon, dynamicColor: Boolean = false) {
-        applyInternal(context, icon, dynamicColor)
     }
 
     /**

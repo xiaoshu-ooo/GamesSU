@@ -108,6 +108,9 @@ fun ToolsMiuix(
                         onOpen = actions.onOpenKernelModules
                     )
 
+
+                    ModuleBackgroundSectionMiuix(onOpen = actions.onOpenModuleBackground)
+
                     AllowlistBackupSectionMiuix(
                         onBackup = actions.onBackupAllowlist,
                         onRestore = actions.onRestoreAllowlist
@@ -166,6 +169,44 @@ private fun KernelModulesSectionMiuix(
                     imageVector = Icons.Rounded.Memory,
                     modifier = Modifier.padding(end = 6.dp),
                     contentDescription = title,
+                    tint = colorScheme.onBackground
+                )
+            },
+            onClick = onOpen
+        )
+    }
+}
+
+@Composable
+private fun GamesUISectionMiuix(onOpen: () -> Unit) {
+    AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
+        ArrowPreference(
+            title = stringResource(R.string.tools_gamesui_title),
+            summary = stringResource(R.string.tools_gamesui_summary),
+            startAction = {
+                Icon(
+                    imageVector = Icons.Rounded.Memory,
+                    modifier = Modifier.padding(end = 6.dp),
+                    contentDescription = stringResource(id = R.string.tools_gamesui_title),
+                    tint = colorScheme.onBackground
+                )
+            },
+            onClick = onOpen
+        )
+    }
+}
+
+@Composable
+private fun ModuleBackgroundSectionMiuix(onOpen: () -> Unit) {
+    AppCard(modifier = Modifier.padding(top = 12.dp).fillMaxWidth()) {
+        ArrowPreference(
+            title = stringResource(R.string.module_background_title),
+            summary = stringResource(R.string.module_background_summary),
+            startAction = {
+                Icon(
+                    imageVector = Icons.Rounded.Memory,
+                    modifier = Modifier.padding(end = 6.dp),
+                    contentDescription = stringResource(id = R.string.module_background_title),
                     tint = colorScheme.onBackground
                 )
             },

@@ -15,6 +15,8 @@ data class ToolsActions(
     val onBackupAllowlist: () -> Unit = {},
     val onRestoreAllowlist: () -> Unit = {},
     val onOpenKernelModules: () -> Unit = {},
+    val onOpenGamesUI: () -> Unit = {},
+    val onOpenModuleBackground: () -> Unit = {},
 )
 
 @Immutable

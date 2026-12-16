@@ -2,6 +2,15 @@ package com.sukisu.nova.ui.component.splash
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +39,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,21 +54,22 @@ import com.sukisu.nova.R
 import com.sukisu.nova.ui.LocalUiMode
 import com.sukisu.nova.ui.UiMode
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val ICON_SIZE_PX = 256
+private const val EXIT_DURATION_MS = 360
 
-/**
- * Static launch screen — intentionally no scale/fade/exit animation.
- * The same layout is kept as the old splash, but the icon is the GamesSU app icon.
- */
+
 @Composable
 fun SplashScreen(
     isReady: Boolean,
     minDurationMs: Long = 850L,
     onDismissed: () -> Unit = {},
 ) {
+    var contentVisible by remember { mutableStateOf(false) }
+    var exitTriggered by remember { mutableStateOf(false) }
     var splashDismissed by remember { mutableStateOf(false) }
     val currentOnDismissed by rememberUpdatedState(onDismissed)
 
@@ -72,91 +84,137 @@ fun SplashScreen(
         loadAppIcon(context.withNightMode(isDark))
     }
 
+    val logoScale = remember { Animatable(0.72f) }
+    val logoAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        contentVisible = true
+        launch { logoAlpha.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
+        launch {
+            logoScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessLow,
+                ),
+            )
+        }
+    }
+
     LaunchedEffect(isReady) {
         if (isReady) {
             delay(minDurationMs.milliseconds)
-            if (!splashDismissed) {
-                splashDismissed = true
-                currentOnDismissed()
-            }
+            exitTriggered = true
+            delay((EXIT_DURATION_MS.toLong() + 20L).milliseconds)
+            splashDismissed = true
+            currentOnDismissed()
         }
     }
 
     if (splashDismissed) return
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(bgColor)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center,
+    AnimatedVisibility(
+        visible = !exitTriggered,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing)) +
+            scaleOut(
+                targetScale = 1.05f,
+                animationSpec = tween(EXIT_DURATION_MS, easing = FastOutSlowInEasing),
+            ),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+                .background(bgColor)
+                .pointerInput(Unit) {}
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.Center,
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
-
             Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = 36.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(88.dp)
-                        .shadow(12.dp, shape = RoundedCornerShape(24.dp), clip = false)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(surfaceColor),
-                    contentAlignment = Alignment.Center,
+                // Top placeholder to balance the column layout
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Center Branding
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    appIconBitmap?.let { bitmap ->
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = stringResource(id = R.string.app_name),
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clip(RoundedCornerShape(20.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = logoScale.value
+                                scaleY = logoScale.value
+                                alpha = logoAlpha.value
+                            }
+                            .size(88.dp)
+                            .shadow(12.dp, shape = RoundedCornerShape(24.dp), clip = false)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(surfaceColor),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        appIconBitmap?.let { bitmap ->
+                            Image(
+                                bitmap = bitmap,
+                                contentDescription = stringResource(id = R.string.app_name),
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .clip(RoundedCornerShape(20.dp)),
+                                contentScale = ContentScale.Crop,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    AnimatedVisibility(
+                        visible = contentVisible,
+                        enter = fadeIn(tween(400, delayMillis = 180, easing = FastOutSlowInEasing)),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = stringResource(id = R.string.app_name),
+                                color = fgColor,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Kernel-based Root Solution",
+                                color = fgColor.copy(alpha = 0.55f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // Bottom Footer
+                AnimatedVisibility(
+                    visible = contentVisible,
+                    enter = fadeIn(tween(450, delayMillis = 260, easing = FastOutSlowInEasing)),
+                ) {
                     Text(
-                        text = stringResource(id = R.string.app_name),
-                        color = fgColor,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Kernel-based Root Solution",
-                        color = fgColor.copy(alpha = 0.55f),
-                        fontSize = 12.sp,
+                        text = "What you like, you permit; what you permit, you govern.",
+                        color = fgColor.copy(alpha = 0.35f),
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
             }
-
-            Text(
-                text = "What you like, you permit; what you permit, you govern.",
-                color = fgColor.copy(alpha = 0.35f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-            )
         }
     }
 }
@@ -169,7 +227,7 @@ private fun Context.withNightMode(isDark: Boolean): Context {
 }
 
 private fun loadAppIcon(themedContext: Context): ImageBitmap? =
-    listOf(R.drawable.ic_gamessu).firstNotNullOfOrNull { resId ->
+    listOf(R.mipmap.ic_launcher, R.drawable.ic_launcher_foreground).firstNotNullOfOrNull { resId ->
         runCatching {
             ContextCompat.getDrawable(themedContext, resId)
                 ?.toBitmap(width = ICON_SIZE_PX, height = ICON_SIZE_PX)

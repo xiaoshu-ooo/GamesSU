@@ -81,7 +81,7 @@ fun MiuixKernelSUTheme(
                 }
             }
             val baseColors = MiuixTheme.colorScheme
-            val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty() || LocalLiquidGlass.current
+            val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
             // Miuix mutes disabled text to ~38% alpha. Over a translucent card on top of a
             // custom background that is barely legible, so keep the disabled look but raise
             // the contrast.

@@ -1,40 +1,23 @@
+/* SPDX-License-Identifier: GPL-2.0 */
 #include <linux/errno.h>
 #include <linux/fs.h>
 #include <linux/kernel.h>
 #include <linux/sched.h>
-#include <linux/stat.h>
-#include <linux/string.h>
-#include <linux/types.h>
-#include <linux/compiler.h>
-#include <linux/init.h>
-#include <linux/limits.h>
-#include <linux/err.h>
 #include <linux/cred.h>
-#include <linux/slab.h>
-#include <linux/path.h>
+#include <linux/stat.h>
 #include <linux/security.h>
+#include <linux/blkdev.h>
+#include <linux/init.h>
+#include <linux/types.h>
 
 #include "feature/block_guard.h"
 #include "hook/lsm_hook.h"
 #include "policy/feature.h"
-#include "objsec.h"
-#include "klog.h" // IWYU pragma: keep
+#include "klog.h"
 
-/*
- * 拦截最终落点：
- *  - inode_permission：任何对块设备的写（MAY_WRITE）都经过这里，ELF 直写也拦得住。
- *  - file_open：写打开 /system、/vendor、/dev/block 等关键路径。
- *
- * 豁免只给系统关键守护进程（按 SELinux 域判定，进程名可伪造，域不可），
- * 运行期任何进程（包括 root shell）都不能通过 ioctl 关闭本保护。
- */
-
+/* 防御性保护：只阻止对块设备的写/擦除访问，允许普通文件管理。 */
 static bool ksu_block_guard_enabled;
-
-static int my_inode_permission(struct inode *inode, int mask);
-struct ksu_lsm_hook block_guard_hook =
-    KSU_LSM_HOOK_INIT(inode_permission, "selinux_inode_permission", my_inode_permission, 0);
-
+static bool ksu_block_guard_ready;
 static u32 trusted_sids[8];
 static int trusted_count;
 
@@ -53,124 +36,96 @@ static void block_guard_resolve_sids(void)
     trusted_count = 0;
     for (i = 0; i < ARRAY_SIZE(trusted_ctx) && trusted_count < ARRAY_SIZE(trusted_sids); i++) {
         u32 sid = 0;
-        if (security_secctx_to_secid(trusted_ctx[i], strlen(trusted_ctx[i]), &sid) == 0 && sid)
+        if (!security_secctx_to_secid(trusted_ctx[i], strlen(trusted_ctx[i]), &sid) && sid)
             trusted_sids[trusted_count++] = sid;
     }
     pr_info("block_guard: resolved %d trusted sids\n", trusted_count);
 }
 
-static const char *const block_guard_whitelist[] = {
-    "init",
-    "ueventd",
-    "vold",
-    "update_engine",
-    "system_server",
-    "recovery",
-};
-
-static bool block_guard_should_deny(void)
+static bool block_guard_allowed(void)
 {
-    u32 sid = current_sid();
-    const char *comm = current->comm;
+    u32 sid = 0;
     int i;
-
-    /* Exemption: system daemons that legitimately update partitions / system images. */
+    security_cred_getsecid(current_cred(), &sid);
     for (i = 0; i < trusted_count; i++) {
         if (sid == trusted_sids[i])
-            return false;
-    }
-    if (trusted_count == 0) {
-        for (i = 0; i < ARRAY_SIZE(block_guard_whitelist); i++) {
-            if (!strncmp(comm, block_guard_whitelist[i], strlen(block_guard_whitelist[i])))
-                return false;
-        }
-    }
-    return true;
-}
-
-static int __nocfi my_inode_permission(struct inode *inode, int mask)
-{
-    if (unlikely(ksu_block_guard_enabled) && inode && (mask & MAY_WRITE) && S_ISBLK(inode->i_mode)) {
-        if (block_guard_should_deny()) {
-            pr_warn("block_guard: blocked write to block dev by %s (uid=%d)\n",
-                    current->comm, current_uid().val);
-            return -EPERM;
-        }
-    }
-
-    if (block_guard_hook.original)
-        return ((int (*)(struct inode *, int))block_guard_hook.original)(inode, mask);
-    return 0;
-}
-
-/* ---- 路径级：写打开 / 删除 / 重命名关键路径 ---- */
-
-static const char *const block_guard_path_blacklist[] = {
-    "/dev/block",
-    "/system",
-    "/vendor",
-    "/product",
-    "/system_ext",
-    "/odm",
-    "/dev/zero",
-    "/dev/mem",
-    "/dev/kmem",
-    "/dev/port",
-    "/proc/sysrq-trigger",
-    "/sys/firmware",
-    "/sys/kernel/debug",
-};
-
-static bool block_guard_path_is_critical(const char *str)
-{
-    int i;
-    if (!str || IS_ERR(str))
-        return false;
-    for (i = 0; i < ARRAY_SIZE(block_guard_path_blacklist); i++) {
-        const char *p = block_guard_path_blacklist[i];
-        size_t len = strlen(p);
-        if (!strncmp(str, p, len) && (str[len] == '\0' || str[len] == '/'))
             return true;
     }
     return false;
 }
 
-static bool block_guard_is_critical(struct file *file)
+static bool block_guard_should_deny(void)
 {
-    struct inode *inode = file_inode(file);
-    struct path p;
-    char *buf;
-    char *str;
-    bool critical;
-
-    if (S_ISBLK(inode->i_mode))
-        return true;
-
-    buf = kmalloc(PATH_MAX, GFP_KERNEL);
-    if (!buf)
-        return false;
-    p = file->f_path;
-    str = d_path(&p, buf, PATH_MAX);
-    critical = block_guard_path_is_critical(str);
-    kfree(buf);
-    return critical;
+    return ksu_block_guard_enabled && !block_guard_allowed();
 }
 
-static int my_file_open(struct file *file);
-struct ksu_lsm_hook block_guard_open_hook =
-    KSU_LSM_HOOK_INIT(file_open, "selinux_file_open", my_file_open, 0);
-
-static int __nocfi my_file_open(struct file *file)
+static bool is_block_device(struct inode *inode)
 {
-    if (unlikely(ksu_block_guard_enabled) && file &&
-        (file->f_flags & (O_WRONLY | O_RDWR | O_CREAT | O_TRUNC)) &&
-        block_guard_should_deny() && block_guard_is_critical(file)) {
-        pr_warn("block_guard: blocked open-for-write by %s (uid=%d)\n",
+    return inode && S_ISBLK(inode->i_mode);
+}
+
+static int guard_inode_permission(struct inode *inode, int mask);
+static int guard_file_open(struct file *file);
+static int guard_file_permission(struct file *file, int mask);
+static int guard_file_ioctl(struct file *file, unsigned int cmd, unsigned long arg);
+
+static struct ksu_lsm_hook guard_inode_hook =
+    KSU_LSM_HOOK_INIT(inode_permission, "selinux_inode_permission", guard_inode_permission, 0);
+static struct ksu_lsm_hook guard_open_hook =
+    KSU_LSM_HOOK_INIT(file_open, "selinux_file_open", guard_file_open, 0);
+static struct ksu_lsm_hook guard_perm_hook =
+    KSU_LSM_HOOK_INIT(file_permission, "selinux_file_permission", guard_file_permission, 0);
+static struct ksu_lsm_hook guard_ioctl_hook =
+    KSU_LSM_HOOK_INIT(file_ioctl, "selinux_file_ioctl", guard_file_ioctl, 0);
+
+static int __nocfi guard_inode_permission(struct inode *inode, int mask)
+{
+    if (unlikely(block_guard_should_deny()) && is_block_device(inode) && (mask & MAY_WRITE)) {
+        pr_warn("block_guard: denied inode write on block device by %s uid=%d\n",
                 current->comm, current_uid().val);
         return -EPERM;
     }
-    if (block_guard_open_hook.original)
-        return ((int (*)(struct file *))block_guard_open_hook.original)(file);
+    if (guard_inode_hook.original)
+        return ((int (*)(struct inode *, int))guard_inode_hook.original)(inode, mask);
+    return 0;
+}
+
+static int __nocfi guard_file_open(struct file *file)
+{
+    if (unlikely(block_guard_should_deny()) && file && is_block_device(file_inode(file))) {
+        if (file->f_flags & (O_WRONLY | O_RDWR | O_CREAT | O_TRUNC)) {
+            pr_warn("block_guard: denied block device open by %s uid=%d\n",
+                    current->comm, current_uid().val);
+            return -EPERM;
+        }
+    }
+    if (guard_open_hook.original)
+        return ((int (*)(struct file *))guard_open_hook.original)(file);
+    return 0;
+}
+
+static int __nocfi guard_file_permission(struct file *file, int mask)
+{
+    if (unlikely(block_guard_should_deny()) && file && is_block_device(file_inode(file)) && (mask & MAY_WRITE)) {
+        pr_warn("block_guard: denied block device write by %s uid=%d\n",
+                current->comm, current_uid().val);
+        return -EPERM;
+    }
+    if (guard_perm_hook.original)
+        return ((int (*)(struct file *, int))guard_perm_hook.original)(file, mask);
+    return 0;
+}
+
+static int __nocfi guard_file_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
+{
+    /* 对块设备的 ioctl 一律拒绝（BLKZEROOUT/BLKDISCARD/BLKRRPART 等），避免绕过 write 检查。 */
+    if (unlikely(block_guard_should_deny()) && file && is_block_device(file_inode(file))) {
+        pr_warn("block_guard: denied block device ioctl 0x%x by %s uid=%d\n",
+                cmd, current->comm, current_uid().val);
+        return -EPERM;
+    }
+    if (guard_ioctl_hook.original)
+        return ((int (*)(struct file *, unsigned int, unsigned long))guard_ioctl_hook.original)(file, cmd, arg);
     return 0;
 }
 
@@ -182,13 +137,15 @@ static int block_guard_feature_get(u64 *value)
 
 static int block_guard_feature_set(u64 value)
 {
-    /* 防绕过：一旦开启，运行期任何 ioctl 都不能关闭（包括格机样本的 SET_FEATURE=0）。 */
     if (!value) {
-        pr_warn("block_guard: refuse runtime disable\n");
+        pr_warn("block_guard: runtime disable refused\n");
         return -EPERM;
     }
+    if (!ksu_block_guard_ready) {
+        pr_err("block_guard: hooks unavailable, refusing enable\n");
+        return -ENOSYS;
+    }
     ksu_block_guard_set_enabled(true);
-    pr_info("block_guard: enabled\n");
     return 0;
 }
 
@@ -199,31 +156,28 @@ static const struct ksu_feature_handler block_guard_handler = {
     .set_handler = block_guard_feature_set,
 };
 
-int __init ksu_block_guard_init(void)
+void __init ksu_block_guard_init(void)
 {
-    int ret, ret2;
-
+    int ret1, ret2, ret3, ret4;
     block_guard_resolve_sids();
     ksu_register_feature_handler(&block_guard_handler);
-
-    ret = ksu_lsm_hook(&block_guard_hook);
-    if (ret)
-        pr_err("block_guard: hook inode_permission err %d\n", ret);
-    ret2 = ksu_lsm_hook(&block_guard_open_hook);
-    if (ret2)
-        pr_err("block_guard: hook file_open err %d\n", ret2);
-
-    pr_info("block_guard: hooks permission=%d open=%d\n", ret, ret2);
-    return ret ?: ret2;
+    ret1 = ksu_lsm_hook(&guard_inode_hook);
+    ret2 = ksu_lsm_hook(&guard_open_hook);
+    ret3 = ksu_lsm_hook(&guard_perm_hook);
+    ret4 = ksu_lsm_hook(&guard_ioctl_hook);
+    ksu_block_guard_ready = (ret1 == 0 && ret2 == 0 && ret3 == 0);
+    pr_info("block_guard: hooks inode=%d open=%d perm=%d ioctl=%d ready=%d\n",
+            ret1, ret2, ret3, ret4, ksu_block_guard_ready);
 }
 
-int ksu_block_guard_exit(void)
+void ksu_block_guard_exit(void)
 {
     ksu_block_guard_enabled = false;
     ksu_unregister_feature_handler(KSU_FEATURE_BLOCK_GUARD);
-    ksu_lsm_unhook(&block_guard_open_hook);
-    ksu_lsm_unhook(&block_guard_hook);
-    return 0;
+    ksu_lsm_unhook(&guard_ioctl_hook);
+    ksu_lsm_unhook(&guard_perm_hook);
+    ksu_lsm_unhook(&guard_open_hook);
+    ksu_lsm_unhook(&guard_inode_hook);
 }
 
 void ksu_block_guard_set_enabled(bool enabled)
