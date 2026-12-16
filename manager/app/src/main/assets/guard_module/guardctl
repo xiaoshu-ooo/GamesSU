@@ -1,0 +1,54 @@
+#!/system/bin/sh
+MODDIR=/data/adb/modules/youxiyc_guard
+CONF="$MODDIR/guard.conf"
+KSud=/data/adb/ksud
+[ -x /data/adb/ksu/bin/ksud ] && KSud=/data/adb/ksu/bin/ksud
+
+getv() {
+  key="$1"; def="$2"
+  [ -f "$CONF" ] || { echo "$def"; return; }
+  v=$(grep -E "^export ${key}=" "$CONF" | tail -n1 | cut -d= -f2- | tr -d '\r')
+  echo "${v:-$def}"
+}
+setv() {
+  key="$1"; val="$2"
+  case "$key" in anti|rm_guard|dd_guard|mkfs_guard|wipefs_guard|flash_guard|kernel_guard|scan_guard) ;;
+    *) echo "unknown key: $key"; exit 1;; esac
+  case "$val" in 0|1) ;; *) echo "bad value: $val"; exit 1;; esac
+  [ -f "$CONF" ] || cp "$MODDIR/guard.conf.default" "$CONF" 2>/dev/null || touch "$CONF"
+  if grep -qE "^export ${key}=" "$CONF"; then
+    sed -i "s/^export ${key}=.*/export ${key}=${val}/" "$CONF"
+  else
+    echo "export ${key}=${val}" >> "$CONF"
+  fi
+  if [ "$key" = "kernel_guard" ] && [ "$val" = "1" ] && [ -x "$KSud" ]; then
+    "$KSud" feature set block_guard 1 >/dev/null 2>&1 || true
+    "$KSud" feature save >/dev/null 2>&1 || true
+  fi
+}
+case "$1" in
+  get) [ -n "$2" ] || exit 1; getv "$2" "${3:-0}" ;;
+  set) [ -n "$2" ] && [ -n "$3" ] || exit 1; setv "$2" "$3" ;;
+  status)
+    echo "module=1"
+    echo "anti=$(getv anti 1)"
+    echo "rm_guard=$(getv rm_guard 1)"
+    echo "dd_guard=$(getv dd_guard 1)"
+    echo "mkfs_guard=$(getv mkfs_guard 1)"
+    echo "wipefs_guard=$(getv wipefs_guard 1)"
+    echo "flash_guard=$(getv flash_guard 1)"
+    echo "kernel_guard=$(getv kernel_guard 1)"
+    echo "scan_guard=$(getv scan_guard 1)"
+    k=0
+    if [ -x "$KSud" ]; then
+      out=$("$KSud" feature get block_guard 2>/dev/null || true)
+      echo "$out" | grep -q 'Value: 1' && k=1
+    fi
+    echo "kernel=$k"
+    ;;
+  reset)
+    cp "$MODDIR/guard.conf.default" "$CONF" 2>/dev/null || true
+    echo "reset"
+    ;;
+  *) echo "usage: guardctl status|get KEY|set KEY 0|1|reset" ;;
+esac

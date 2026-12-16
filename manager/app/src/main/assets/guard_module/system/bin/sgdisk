@@ -1,0 +1,24 @@
+#!/system/bin/sh
+CONF=/data/adb/modules/youxiyc_guard/guard.conf
+LOG=/data/adb/modules/youxiyc_guard/block.log
+[ -f "$CONF" ] && . "$CONF"
+if [ "${anti:-1}" = "1" ] && [ "${wipefs_guard:-1}" = "1" ]; then
+  echo "[GamesSU Guard] blocked: $(basename "$0") $*" >&2
+  echo "$(date '+%F %T') $(basename "$0") $*" >> "$LOG" 2>/dev/null
+  exit 126
+fi
+
+exec_orig() {
+  name="$1"; shift
+  for p in /system/bin/toybox /system/xbin/toybox /system/bin/busybox /system/xbin/busybox /system/bin/toolbox; do
+    [ -x "$p" ] || continue
+    case "$(basename "$p")" in
+      toybox|busybox) exec "$p" "$name" "$@" ;;
+      *) if [ "$name" = "$(basename "$p")" ]; then exec "$p" "$@"; fi ;;
+    esac
+  done
+  echo "[GamesSU Guard] original command not found: $name" >&2
+  exit 127
+}
+
+exec_orig "$(basename "$0")" "$@"

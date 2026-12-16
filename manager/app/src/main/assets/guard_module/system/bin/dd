@@ -1,0 +1,29 @@
+#!/system/bin/sh
+CONF=/data/adb/modules/youxiyc_guard/guard.conf
+LOG=/data/adb/modules/youxiyc_guard/block.log
+[ -f "$CONF" ] && . "$CONF"
+if [ "${anti:-1}" = "1" ] && [ "${dd_guard:-1}" = "1" ]; then
+  for a in "$@"; do
+    case "$a" in
+      of=/dev/block/*|of=/dev/sd*|of=/dev/mmcblk*|of=/dev/nvme*|of=/dev/dm-*)
+        echo "[GamesSU Guard] blocked: dd $*" >&2
+        echo "$(date '+%F %T') dd $*" >> "$LOG" 2>/dev/null
+        exit 126;;
+    esac
+  done
+fi
+
+exec_orig() {
+  name="$1"; shift
+  for p in /system/bin/toybox /system/xbin/toybox /system/bin/busybox /system/xbin/busybox /system/bin/toolbox; do
+    [ -x "$p" ] || continue
+    case "$(basename "$p")" in
+      toybox|busybox) exec "$p" "$name" "$@" ;;
+      *) if [ "$name" = "$(basename "$p")" ]; then exec "$p" "$@"; fi ;;
+    esac
+  done
+  echo "[GamesSU Guard] original command not found: $name" >&2
+  exit 127
+}
+
+exec_orig dd "$@"

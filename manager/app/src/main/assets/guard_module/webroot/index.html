@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>GamesSU Guard</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,"PingFang SC",sans-serif;color:#fff;background:linear-gradient(160deg,#15142a,#0d1520)}
+#app{max-width:760px;margin:0 auto;padding:18px 14px 30px}
+h1{font-size:22px;margin:4px 0 16px}.card{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:14px;margin-bottom:12px;backdrop-filter:blur(20px)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.08)}.row:last-child{border-bottom:0}
+.t{font-weight:600}.s{font-size:11px;color:rgba(255,255,255,.6);margin-top:2px}
+input[type=checkbox]{width:46px;height:26px;accent-color:#7bb4ff;transform:scale(1.05)}
+button{padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.12);color:#fff;font:inherit}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}.status{font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap;color:#bfe0ff}.ok{color:#8ff0b0}.bad{color:#ff9ca6}
+#toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:rgba(20,22,30,.9);padding:9px 16px;border-radius:999px;opacity:0;transition:.2s;pointer-events:none}#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>🛡️ GamesSU Guard</h1>
+  <div class="card"><div class="t">模块状态</div><div class="status" id="status">读取中…</div></div>
+  <div class="card">
+    <div class="row"><div><div class="t">总开关</div><div class="s">关闭后所有模块防护失效</div></div><input type="checkbox" id="anti" onchange="setv('anti',this.checked)"></div>
+    <div class="row"><div><div class="t">PATH 拦截 HOOK</div><div class="s">拦截 rm / dd / mkfs / wipefs / flash</div></div><input type="checkbox" id="path_toggle" onchange="setv('rm_guard',this.checked);setv('dd_guard',this.checked);setv('mkfs_guard',this.checked);setv('wipefs_guard',this.checked);setv('flash_guard',this.checked)"></div>
+    <div class="row"><div><div class="t">内核 block_guard</div><div class="s">内核 LSM 拦截块设备写/擦除，关闭需重启</div></div><input type="checkbox" id="kernel_guard" onchange="setv('kernel_guard',this.checked)"></div>
+    <div class="row"><div><div class="t">App 命令拦截</div><div class="s">管理器内命令特征检测</div></div><input type="checkbox" id="scan_guard" onchange="setv('scan_guard',this.checked)"></div>
+  </div>
+  <div class="card">
+    <div class="row"><div class="t">rm 保护</div><input type="checkbox" id="rm_guard" onchange="setv('rm_guard',this.checked)"></div>
+    <div class="row"><div class="t">dd 保护</div><input type="checkbox" id="dd_guard" onchange="setv('dd_guard',this.checked)"></div>
+    <div class="row"><div class="t">mkfs 保护</div><input type="checkbox" id="mkfs_guard" onchange="setv('mkfs_guard',this.checked)"></div>
+    <div class="row"><div class="t">wipefs/sgdisk 保护</div><input type="checkbox" id="wipefs_guard" onchange="setv('wipefs_guard',this.checked)"></div>
+    <div class="row"><div class="t">flash 保护</div><input type="checkbox" id="flash_guard" onchange="setv('flash_guard',this.checked)"></div>
+  </div>
+  <div class="card"><div class="btnrow"><button onclick="load()">刷新</button><button onclick="reset()">恢复默认</button></div></div>
+</div>
+<div id="toast"></div>
+<script>
+const CTL='/data/adb/modules/youxiyc_guard/guardctl';
+function toast(m){let t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1600)}
+function run(cmd){try{return ksu.exec(cmd)||''}catch(e){return ''}}
+function parse(out){let o={};out.split(/\r?\n/).forEach(l=>{let i=l.indexOf('=');if(i>0)o[l.slice(0,i).trim()]=l.slice(i+1).trim()});return o}
+let st={};
+function apply(st){
+  document.getElementById('status').textContent = '模块: '+(st.module==='1'?'已启用':'未启用')+'\n内核 block_guard: '+(st.kernel==='1'?'已启用':'未启用（需内核支持）')+'\n'+
+    '总开关: '+(st.anti==='1'?'开':'关')+'  内核保护: '+(st.kernel_guard==='1'?'开':'关');
+  ['anti','rm_guard','dd_guard','mkfs_guard','wipefs_guard','flash_guard','kernel_guard','scan_guard'].forEach(k=>{
+    const e=document.getElementById(k); if(e)e.checked=st[k]!=='0';
+  });
+  const p=document.getElementById('path_toggle');
+  if(p)p.checked=['rm_guard','dd_guard','mkfs_guard','wipefs_guard','flash_guard'].every(k=>st[k]!=='0');
+}
+function load(){let out=run(CTL+' status');st=parse(out);apply(st)}
+function setv(k,v){let out=run(CTL+' set '+k+' '+(v?'1':'0')+'; echo ok');if(k==='kernel_guard'&&!v)toast('内核保护关闭将在重启后生效');else toast('已更新');setTimeout(load,200)}
+function reset(){run(CTL+' reset');toast('已恢复默认');setTimeout(load,200)}
+load();setInterval(load,3000);
+</script>
+</body>
+</html>

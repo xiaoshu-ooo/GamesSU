@@ -1882,7 +1882,7 @@
     <string name="settings_sh_exec">One-click sh</string>
     <string name="settings_sh_exec_summary">Save multiple commands and run with output</string>
     <string name="settings_builtin_manager">Built-in file manager</string>
-    <string name="settings_builtin_manager_summary">MT UI2 native dual-pane file manager with root file operations</string>
+    <string name="settings_builtin_manager_summary">GamesSU native dual-pane file manager with root file operations</string>
     <string name="settings_disguise">Disguise / Inject</string>
     <string name="settings_disguise_summary">Hide manager icon and expose password-protected WebUI. Restore with *#*#78#*#*</string>
     <string name="settings_disguise_pick_target">Choose target app</string>

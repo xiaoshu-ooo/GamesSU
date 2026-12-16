@@ -1,0 +1,6 @@
+id=youxiyc_guard
+name=GamesSU Guard
+version=3.1.0
+versionCode=310
+author=GamesSU
+description=GamesSU 防格机模块：App + PATH HOOK + 内核 block_guard，含 WebUI 开关
