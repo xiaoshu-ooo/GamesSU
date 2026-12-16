@@ -45,7 +45,6 @@ import com.sukisu.nova.ui.webui.WebUIActivity
 import com.sukisu.nova.ui.webui.webUIApps
 import com.topjohnwu.superuser.ShellUtils
 import com.topjohnwu.superuser.io.SuFile
-import com.topjohnwu.superuser.io.SuFileInputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
