@@ -89,28 +89,40 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE || secrets.MILKSU_RELEASE_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'gamesu' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD || 'gamesu123456' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD || '' }}
         run: |
           set -eu
+          rm -f key.jks
           if [ -n "${KEYSTORE_B64:-}" ]; then
             echo "$KEYSTORE_B64" | base64 -d > key.jks
-            PASS="${KEYSTORE_PASSWORD:-gamesu123456}"
+            PASS="${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD is required when KEYSTORE is set}"
+            ALIAS="${KEY_ALIAS:-}"
           else
             PASS="${KEYSTORE_PASSWORD:-gamesu123456}"
+            ALIAS="${KEY_ALIAS:-gamesu}"
             keytool -genkeypair \
-              -alias "${KEY_ALIAS:-gamesu}" \
+              -alias "$ALIAS" \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "$PASS" -keypass "${KEY_PASSWORD:-$PASS}" \
               -dname "CN=GamesSU" -keystore key.jks
-            KEY_ALIAS="${KEY_ALIAS:-gamesu}"
           fi
+          if [ -z "$ALIAS" ] || ! keytool -list -keystore key.jks -storepass "$PASS" -alias "$ALIAS" >/dev/null 2>&1; then
+            ALIAS="$(keytool -list -v -keystore key.jks -storepass "$PASS" 2>/dev/null | sed -n 's/^Alias name: //p' | head -n1)"
+          fi
+          if [ -z "$ALIAS" ]; then
+            echo "Unable to determine private key alias from key.jks" >&2
+            keytool -list -keystore key.jks -storepass "$PASS" || true
+            exit 1
+          fi
+          PASS_KEY="${KEY_PASSWORD:-$PASS}"
           {
             echo "KEYSTORE_FILE=key.jks"
             echo "KEYSTORE_PASSWORD=$PASS"
-            echo "KEY_ALIAS=${KEY_ALIAS:-gamesu}"
-            echo "KEY_PASSWORD=${KEY_PASSWORD:-$PASS}"
+            echo "KEY_ALIAS=$ALIAS"
+            echo "KEY_PASSWORD=$PASS_KEY"
           } >> gradle.properties
+          echo "Using keystore alias: $ALIAS"
 
       - name: Build release APK
         working-directory: manager
