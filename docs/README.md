@@ -1,5 +1,5 @@
-# SukiSU Nova
-<img align='right' src='SukiSU-mini.svg' width='220px' alt="SukiSU Nova logo">
+# GamesSU
+<img align='right' src='SukiSU-mini.svg' width='220px' alt="GamesSU logo">
 
 **English** [简体中文](./zh/README.md) |
 
@@ -23,7 +23,7 @@ A kernel-based root solution for Android, evolved from [`tiann/KernelSU`](https:
 
 ## Compatibility
 
-- SukiSU Nova supports GKI 2.0 devices (kernel version 5.10 and above).
+- GamesSU supports GKI 2.0 devices (kernel version 5.10 and above).
 - Older kernels are also compatible (minimum 4.14+), but you need to compile the kernel yourself.
 - With additional backports, 3.x kernels (3.4–3.18) can be supported.
 - Currently supported architectures: `arm64-v8a`, `armeabi-v7a (bare)`, `X86_64`, `riscv64`.

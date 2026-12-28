@@ -412,7 +412,7 @@ class MainActivity : AppCompatActivity(), FileAdapter.OnItemClickListener {
     private fun showAboutDialog() {
         AlertDialog.Builder(this)
             .setTitle("关于")
-            .setMessage("MT2 文件管理器\n版本：1.0")
+            .setMessage("GamesSU 文件管理器\n版本：3.1.0")
             .setPositiveButton("确定", null)
             .show()
     }

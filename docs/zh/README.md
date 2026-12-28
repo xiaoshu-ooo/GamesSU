@@ -1,5 +1,5 @@
-# SukiSU Nova
-<img align='right' src='SukiSU-mini.svg' width='220px' alt="SukiSU Nova logo">
+# GamesSU
+<img align='right' src='SukiSU-mini.svg' width='220px' alt="GamesSU logo">
 
 **简体中文** [English](.././README.md) |
 

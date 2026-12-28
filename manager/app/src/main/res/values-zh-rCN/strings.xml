@@ -1872,7 +1872,7 @@
     <string name="settings_sh_exec">一键执行 sh</string>
     <string name="settings_sh_exec_summary">保存多条命令，一键执行并查看输出</string>
     <string name="settings_builtin_manager">内置文件管理器</string>
-    <string name="settings_builtin_manager_summary">MT UI2 原生双列表文件管理器，支持 root 文件操作</string>
+    <string name="settings_builtin_manager_summary">GamesSU 原生双列表文件管理器，支持 root 文件操作</string>
     <string name="settings_disguise">伪装 / 注入</string>
     <string name="settings_disguise_summary">隐藏管理器图标，并开放一个密码保护的 WebUI。拨 *#*#78#*#* 恢复。</string>
     <string name="settings_disguise_password_summary">默认 917813，用于解锁管理 WebUI。</string>

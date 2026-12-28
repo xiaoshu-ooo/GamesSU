@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">MT Manager</string>
+    <string name="app_name">GamesSU</string>
     <string name="authorization_dialog_title">Permission Request</string>
-    <string name="authorization_dialog_message">To access the files on your device, please manually grant "All files access" permission to MT. Click OK to enter the configuration interface, select "MT Manager" and activate the permission.</string>
+    <string name="authorization_dialog_message">To access files, grant All files access to GamesSU. Click OK to open settings and enable it.</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="jump_to_path_title">Jump to path</string>

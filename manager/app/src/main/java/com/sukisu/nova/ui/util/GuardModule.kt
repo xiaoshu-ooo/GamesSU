@@ -1,70 +1,84 @@
 package com.sukisu.nova.ui.util
 
-import android.util.Base64
+import android.content.Context
+import com.sukisu.nova.ksuApp
 import com.topjohnwu.superuser.Shell
 import com.topjohnwu.superuser.ShellUtils
+import com.topjohnwu.superuser.io.SuFile
+import com.topjohnwu.superuser.io.SuFileOutputStream
 import org.json.JSONObject
 
-/** 临时 Root 保护：安装 PATH 拦截模块，并打开内核 block_guard（运行期不可关闭）。 */
+/** 安装/同步 /data/adb/modules/youxiyc_guard 完整模块（含 WebUI）。 */
 object GuardModule {
-    private const val DIR = "/data/adb/modules/youxiyc_guard"
+    const val DIR = "/data/adb/modules/youxiyc_guard"
+    private const val ASSET_ROOT = "guard_module"
 
-    private val RM = """
-        #!/system/bin/sh
-        for a in "${'$'}@"; do
-          case "${'$'}a" in
-            /|/data|/data/*|/system|/system/*|/vendor|/vendor/*|/product|/product/*|/metadata|/metadata/*|/persist|/persist/*|/sdcard|/storage/emulated|/storage/emulated/*|/boot|/boot/*|/dev|/dev/*|/efs|/efs/*|/modem|/modem/*|/mnt/expand|/mnt/expand/*)
-              echo "[GamesSU] ⛔ 已拦截: rm ${'$'}*" >&2; exit 126;;
-          esac
-        done
-        exec /system/bin/toybox rm "${'$'}@"
-    """.trimIndent()
+    private fun suFile(path: String): SuFile = SuFile(path).apply { shell = getRootShell() }
 
-    private val DD = """
-        #!/system/bin/sh
-        for a in "${'$'}@"; do
-          case "${'$'}a" in
-            of=/dev/block/*|of=/dev/sd*|of=/dev/mmcblk*|of=/dev/nvme*)
-              echo "[GamesSU] ⛔ 已拦截: dd ${'$'}*" >&2; exit 126;;
-          esac
-        done
-        exec /system/bin/toybox dd "${'$'}@"
-    """.trimIndent()
+    private fun writeAssetFile(assetPath: String, dest: String) {
+        val f = suFile(dest)
+        suFile(dest.substringBeforeLast('/')).mkdirs()
+        SuFileOutputStream.open(f, false).use { out ->
+            ksuApp.assets.open(assetPath).use { input -> input.copyTo(out) }
+        }
+    }
 
-    private val HARD = """
-        #!/system/bin/sh
-        echo "[GamesSU] ⛔ 已拦截: ${'$'}{(basename ${'$'}0)} ${'$'}*" >&2
-        exit 126
-    """.trimIndent()
+    private fun copyAssetTree(assetPath: String, destDir: String) {
+        val children = ksuApp.assets.list(assetPath).orEmpty()
+        if (children.isEmpty()) {
+            writeAssetFile(assetPath, destDir)
+            return
+        }
+        for (name in children) {
+            val childAsset = "$assetPath/$name"
+            val childDest = "$destDir/$name"
+            val sub = ksuApp.assets.list(childAsset).orEmpty()
+            if (sub.isEmpty()) {
+                if (name == "guard.conf" && suFile(childDest).exists()) continue
+                writeAssetFile(childAsset, childDest)
+            } else {
+                suFile(childDest).mkdirs()
+                copyAssetTree(childAsset, childDest)
+            }
+        }
+    }
 
-    private fun writeScript(shell: Shell, name: String, content: String) {
-        val b64 = Base64.encodeToString(content.toByteArray(), Base64.NO_WRAP)
-        shell.newJob().add("echo $b64 | base64 -d > $DIR/system/bin/$name").exec()
+    private fun chmodModule() {
+        withNewRootShell(true) {
+            newJob().add("chmod 755 $DIR/guardctl $DIR/service.sh $DIR/post-fs-data.sh $DIR/system/bin/* 2>/dev/null").exec()
+        }
+    }
+
+    private fun enableKernelGuard(enabled: Boolean): Boolean {
+        if (!enabled) return true
+        return runCatching {
+            execKsud("feature set block_guard 1", true) && execKsud("feature save", true)
+        }.getOrDefault(false)
     }
 
     fun apply(enable: Boolean): Boolean = runCatching {
-        if (enable) runCatching { execKsud("feature set block_guard 1", true); execKsud("feature save", true) }
-        withNewRootShell(true) {
-            newJob().add("mkdir -p $DIR/system/bin").exec()
-            if (!enable) {
-                newJob().add("touch $DIR/disable").exec()
-                return@withNewRootShell true
-            }
-            newJob().add("cat > $DIR/module.prop <<'EOF'\nid=youxiyc_guard\nname=GamesSU Guard\nversion=2.0\nauthor=GamesSU\ndescription=HOOK 拦截 rm/dd/mkfs/flash\nEOF").exec()
-            writeScript(this, "rm", RM)
-            writeScript(this, "dd", DD)
-            listOf("mkfs", "mkfs.ext4", "mkfs.f2fs", "mkfs.ext2", "mke2fs", "wipefs", "sgdisk", "flash").forEach {
-                writeScript(this, it, HARD)
-            }
-            newJob().add("chmod 755 $DIR/system/bin/* 2>/dev/null").exec()
-            newJob().add("rm -f $DIR/disable").exec()
-            true
+        if (!enable) {
+            withNewRootShell(true) { newJob().add("mkdir -p $DIR && touch $DIR/disable").exec() }
+            return@runCatching true
         }
+        copyAssetTree(ASSET_ROOT, DIR)
+        val conf = suFile("$DIR/guard.conf")
+        if (!conf.exists()) {
+            ksuApp.assets.open("$ASSET_ROOT/guard.conf").use { input ->
+                SuFileOutputStream.open(conf, false).use { out -> input.copyTo(out) }
+            }
+        }
+        withNewRootShell(true) {
+            newJob().add("rm -f $DIR/disable").exec()
+        }
+        chmodModule()
+        if (FormatGuard.isEnabled("root")) enableKernelGuard(true)
+        true
     }.getOrDefault(false)
 
     fun isModuleInstalled(): Boolean = runCatching {
         withNewRootShell(true) {
-            newJob().add("test -f $DIR/module.prop && test ! -f $DIR/disable").exec().code == 0
+            newJob().add("test -f $DIR/module.prop && test -f $DIR/guardctl && test ! -f $DIR/disable").exec().code == 0
         }
     }.getOrDefault(false)
 
@@ -72,6 +86,13 @@ object GuardModule {
         withNewRootShell(true) {
             ShellUtils.fastCmd(this, "${getKsuDaemonPath()} feature get block_guard").contains("Value: 1")
         }
+    }.getOrDefault(false)
+
+    fun setFeature(name: String, value: Boolean): Boolean = runCatching {
+        withNewRootShell(true) {
+            ShellUtils.fastCmd(this, "$DIR/guardctl set $name ${if (value) 1 else 0}")
+        }
+        true
     }.getOrDefault(false)
 
     fun status(): String = JSONObject().apply {
@@ -85,8 +106,12 @@ object GuardModule {
     fun applyOnStart() {
         if (!FormatGuard.isEnabled("root")) return
         runCatching {
-            if (isModuleInstalled()) { execKsud("feature set block_guard 1", true); execKsud("feature save", true) }
-            else apply(true)
+            if (isModuleInstalled()) {
+                chmodModule()
+                enableKernelGuard(true)
+            } else {
+                apply(true)
+            }
         }
     }
 }

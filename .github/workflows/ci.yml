@@ -11,10 +11,100 @@ permissions:
   contents: read
 
 jobs:
-  build-manager:
+  build-lkm:
+    name: LKM ${{ matrix.kmi }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        kmi:
+          - android12-5.10
+          - android13-5.10
+          - android13-5.15
+          - android14-5.15
+          - android14-6.1
+          - android15-6.6
+          - android16-6.12
+          - android17-6.18
+    container:
+      image: ghcr.io/ylarod/ddk-min:${{ matrix.kmi }}-20260828
+      options: --privileged
+    env:
+      KMI: ${{ matrix.kmi }}
+      KSU_PACKAGE_NAME: mark.shu.galgame
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
+      - name: Build aarch64 kernelsu.ko
+        run: |
+          set -eux
+          cd kernel
+          make CONFIG_KSU=m CONFIG_KPM=y CC=clang KSU_PACKAGE_NAME="$KSU_PACKAGE_NAME"
+          mkdir -p "$GITHUB_WORKSPACE/out/aarch64"
+          cp kernelsu.ko "$GITHUB_WORKSPACE/out/aarch64/${KMI}_kernelsu.ko"
+          llvm-strip -d "$GITHUB_WORKSPACE/out/aarch64/${KMI}_kernelsu.ko"
+          ls -lh "$GITHUB_WORKSPACE/out/aarch64/${KMI}_kernelsu.ko"
+
+      - name: Build x86_64 kernelsu.ko
+        run: |
+          set -eux
+          cd kernel
+          make clean
+          mkdir -p /opt/ddk/kdir-x64
+          unset ARCH CROSS_COMPILE
+          export ARCH=x86_64
+          KMI_SRC="/opt/ddk/src/${KMI}"
+          export KDIR="/opt/ddk/kdir-x64/${KMI}"
+          pushd "$KMI_SRC"
+          MODPOST=scripts/mod/modpost.c
+          sed -i -E 's/^([[:space:]]*)check_exports\(mod\);/\1\/\/ check_exports(mod);/' "$MODPOST"
+          sed -i -E 's/^([[:space:]]*)s->module = exp->module;/\1\/\/ s->module = exp->module;/' "$MODPOST"
+          sed -i 's/^static void check_exports(/static void __attribute__((unused)) check_exports(/' "$MODPOST"
+          sed -i 's/__version_ext_names\\") =\\n/__version_ext_names\\") = \\"\\"\\n/' "$MODPOST"
+          make O="$KDIR" gki_defconfig
+          scripts/config --file "$KDIR/.config" -d LTO_CLANG -e LTO_NONE \
+            -d LTO_CLANG_THIN -d LTO_CLANG_FULL -d THINLTO
+          if [ "$KMI" = "android16-6.12" ] || [ "$KMI" = "android17-6.18" ]; then
+            scripts/config --file "$KDIR/.config" -e CONFIG_CFI_ICALL_NORMALIZE_INTEGERS
+          fi
+          make O="$KDIR" modules_prepare
+          make O="$KDIR" security/selinux/built-in.a
+          popd
+          MDIR="$(realpath .)"
+          if [ "$KMI" = "android17-6.18" ]; then
+            make -C "$KDIR" M="$MDIR" MO="$MDIR" compile_commands.json modules \
+              CONFIG_KSU=m CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y CC=clang \
+              KSU_PACKAGE_NAME="$KSU_PACKAGE_NAME"
+          else
+            make -C "$KDIR" M="$MDIR" src="$MDIR" compile_commands.json modules \
+              CONFIG_KSU=m CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER=y CC=clang \
+              KSU_PACKAGE_NAME="$KSU_PACKAGE_NAME"
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/out/x86_64"
+          cp kernelsu.ko "$GITHUB_WORKSPACE/out/x86_64/${KMI}_kernelsu.ko"
+          llvm-strip -d "$GITHUB_WORKSPACE/out/x86_64/${KMI}_kernelsu.ko"
+          ls -lh "$GITHUB_WORKSPACE/out/x86_64/${KMI}_kernelsu.ko"
+
+      - name: Upload aarch64 LKM
+        uses: actions/upload-artifact@v4
+        with:
+          name: lkm-${{ matrix.kmi }}-aarch64
+          path: out/aarch64/*.ko
+
+      - name: Upload x86_64 LKM
+        uses: actions/upload-artifact@v4
+        with:
+          name: lkm-${{ matrix.kmi }}-x86_64
+          path: out/x86_64/*.ko
+
+  build-manager:
+    needs: build-lkm
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,9 +133,7 @@ jobs:
             SDKM="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           fi
           echo "$(dirname "$SDKM")" >> "$GITHUB_PATH"
-          if [ -d "$SDK_ROOT/platform-tools" ]; then
-            echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          fi
+          [ -d "$SDK_ROOT/platform-tools" ] && echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           "$SDKM" --version || true
 
       - name: Install Android packages
@@ -53,12 +141,28 @@ jobs:
           set -eux
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-37.0" \
-            "build-tools;37.0.0" \
-            "cmake;3.22.1" \
-            "cmake;3.31.6" \
-            "ndk;29.0.14206865"
+            "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" \
+            "cmake;3.22.1" "cmake;3.31.6" "ndk;29.0.14206865"
+
+      - name: Download all LKM kernels
+        uses: actions/download-artifact@v4
+        with:
+          pattern: lkm-*
+          path: lkm-artifacts
+          merge-multiple: false
+
+      - name: Install LKM assets into ksud
+        run: |
+          set -eux
+          mkdir -p userspace/ksud/bin/aarch64 userspace/ksud/bin/x86_64
+          find lkm-artifacts -type f -name '*_kernelsu.ko' -print0 | while IFS= read -r -d '' f; do
+            if echo "$f" | grep -q x86_64; then
+              cp "$f" userspace/ksud/bin/x86_64/
+            else
+              cp "$f" userspace/ksud/bin/aarch64/
+            fi
+          done
+          ls -lh userspace/ksud/bin/aarch64 userspace/ksud/bin/x86_64
 
       - name: Build libksud.so for manager
         env:
@@ -89,28 +193,32 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE || secrets.MILKSU_RELEASE_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'gamesu' }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD || 'gamesu123456' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || '' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.KEYSTORE_PASSWORD || secrets.MILKSU_RELEASE_KEYSTORE_PASSWORD || '' }}
         run: |
           set -eu
+          rm -f key.jks
           if [ -n "${KEYSTORE_B64:-}" ]; then
             echo "$KEYSTORE_B64" | base64 -d > key.jks
-            PASS="${KEYSTORE_PASSWORD:-gamesu123456}"
+            PASS="${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD is required when KEYSTORE is set}"
+            ALIAS="${KEY_ALIAS:-}"
           else
             PASS="${KEYSTORE_PASSWORD:-gamesu123456}"
-            keytool -genkeypair \
-              -alias "${KEY_ALIAS:-gamesu}" \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$PASS" -keypass "${KEY_PASSWORD:-$PASS}" \
-              -dname "CN=GamesSU" -keystore key.jks
-            KEY_ALIAS="${KEY_ALIAS:-gamesu}"
+            ALIAS="${KEY_ALIAS:-gamesu}"
+            keytool -genkeypair -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "${KEY_PASSWORD:-$PASS}" -dname "CN=GamesSU" -keystore key.jks
           fi
+          if [ -z "$ALIAS" ] || ! keytool -list -keystore key.jks -storepass "$PASS" -alias "$ALIAS" >/dev/null 2>&1; then
+            ALIAS="$(keytool -list -v -keystore key.jks -storepass "$PASS" 2>/dev/null | sed -n 's/^Alias name: //p' | head -n1)"
+          fi
+          [ -n "$ALIAS" ] || { keytool -list -keystore key.jks -storepass "$PASS"; exit 1; }
           {
             echo "KEYSTORE_FILE=key.jks"
             echo "KEYSTORE_PASSWORD=$PASS"
-            echo "KEY_ALIAS=${KEY_ALIAS:-gamesu}"
+            echo "KEY_ALIAS=$ALIAS"
             echo "KEY_PASSWORD=${KEY_PASSWORD:-$PASS}"
           } >> gradle.properties
+          echo "Using keystore alias: $ALIAS"
 
       - name: Build release APK
         working-directory: manager

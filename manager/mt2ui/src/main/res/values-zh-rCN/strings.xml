@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">MT管理器</string>
+    <string name="app_name">GamesSU</string>
     <string name="authorization_dialog_title">授权请求</string>
-    <string name="authorization_dialog_message">为了访问您设备上的文件，您需要手动为 MT 授予「所有文件访问」权限，点击确认后进入设置界面，选择「MT管理器」并开启授权。</string>
+    <string name="authorization_dialog_message">为了访问设备上的文件，请为 GamesSU 授予「所有文件访问」权限，点击确认后进入设置并开启授权。</string>
     <string name="ok">确定</string>
     <string name="cancel">取消</string>
     <string name="jump_to_path_title">跳转</string>

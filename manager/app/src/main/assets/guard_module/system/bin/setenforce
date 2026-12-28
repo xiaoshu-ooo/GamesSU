@@ -1,0 +1,19 @@
+#!/system/bin/sh
+CONF=/data/adb/modules/youxiyc_guard/guard.conf
+LOG=/data/adb/modules/youxiyc_guard/block.log
+[ -f "$CONF" ] && . "$CONF"
+if [ "${anti:-1}" = "1" ] && [ "${selinux_guard:-1}" = "1" ]; then
+  case "${1:-}" in
+    0|Permissive|permissive)
+      echo "[GamesSU Guard] blocked: setenforce $*" >&2
+      echo "$(date '+%F %T') setenforce $*" >> "$LOG" 2>/dev/null
+      exit 126;;
+  esac
+fi
+for p in /system/bin/toybox /system/xbin/toybox /system/bin/busybox /system/xbin/busybox; do
+  [ -x "$p" ] || continue
+  case "$(basename "$p")" in
+    toybox|busybox) exec "$p" setenforce "$@" ;;
+  esac
+done
+exit 127

@@ -45,7 +45,6 @@ import com.sukisu.nova.ui.webui.WebUIActivity
 import com.sukisu.nova.ui.webui.webUIApps
 import com.topjohnwu.superuser.ShellUtils
 import com.topjohnwu.superuser.io.SuFile
-import com.topjohnwu.superuser.io.SuFileInputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -185,12 +184,22 @@ class ManagerWebUIInterface {
 
     @JavascriptInterface fun setGuard(name: String, value: Boolean): Boolean = runCatching {
         FormatGuard.setEnabled(name, value)
-        if (name == "root") {
-            val ok = GuardModule.apply(value)
-            if (value && !ok) { FormatGuard.setEnabled("root", false); return false }
-            return ok
+        when (name) {
+            "root" -> {
+                if (value && !GuardModule.isModuleInstalled()) {
+                    val ok = GuardModule.apply(true)
+                    if (!ok) {
+                        FormatGuard.setEnabled("root", false)
+                        return@runCatching false
+                    }
+                }
+                GuardModule.setFeature("kernel_guard", value)
+                true
+            }
+            "anti" -> GuardModule.setFeature("anti", value)
+            "scan" -> GuardModule.setFeature("scan_guard", value)
+            else -> true
         }
-        true
     }.getOrDefault(false)
 
     @JavascriptInterface fun runCommand(cmd: String, useRoot: Boolean): String {
