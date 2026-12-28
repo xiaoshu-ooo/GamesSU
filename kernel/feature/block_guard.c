@@ -15,6 +15,7 @@
 #include "hook/lsm_hook.h"
 #include "policy/feature.h"
 #include "klog.h"
+#include "objsec.h"
 
 /* 防御性保护：只阻止对块设备的写/擦除访问，允许普通文件管理。 */
 static bool ksu_block_guard_enabled;
@@ -45,9 +46,8 @@ static void block_guard_resolve_sids(void)
 
 static bool block_guard_allowed(void)
 {
-    u32 sid = 0;
+    u32 sid = current_sid();
     int i;
-    security_cred_getsecid(current_cred(), &sid);
     for (i = 0; i < trusted_count; i++) {
         if (sid == trusted_sids[i])
             return true;
