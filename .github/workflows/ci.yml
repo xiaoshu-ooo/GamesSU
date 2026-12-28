@@ -41,13 +41,21 @@ jobs:
 
       - name: Build aarch64 kernelsu.ko
         run: |
-          set -eux
+          set -euxo pipefail
           cd kernel
-          make CONFIG_KSU=m CONFIG_KPM=y CC=clang KSU_PACKAGE_NAME="$KSU_PACKAGE_NAME"
+          make CONFIG_KSU=m CONFIG_KPM=y CC=clang KSU_PACKAGE_NAME="$KSU_PACKAGE_NAME" 2>&1 | tee "$GITHUB_WORKSPACE/build-aarch64.log"
           mkdir -p "$GITHUB_WORKSPACE/out/aarch64"
           cp kernelsu.ko "$GITHUB_WORKSPACE/out/aarch64/${KMI}_kernelsu.ko"
           llvm-strip -d "$GITHUB_WORKSPACE/out/aarch64/${KMI}_kernelsu.ko"
           ls -lh "$GITHUB_WORKSPACE/out/aarch64/${KMI}_kernelsu.ko"
+
+      - name: Publish aarch64 build error
+        if: failure()
+        run: |
+          echo '### aarch64 kernelsu.ko build error' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          tail -120 build-aarch64.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build x86_64 kernelsu.ko
         run: |

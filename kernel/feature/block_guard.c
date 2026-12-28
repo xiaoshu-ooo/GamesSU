@@ -67,17 +67,11 @@ static bool is_block_device(struct inode *inode)
 
 static int guard_inode_permission(struct inode *inode, int mask);
 static int guard_file_open(struct file *file);
-static int guard_file_permission(struct file *file, int mask);
-static int guard_file_ioctl(struct file *file, unsigned int cmd, unsigned long arg);
 
 static struct ksu_lsm_hook guard_inode_hook =
     KSU_LSM_HOOK_INIT(inode_permission, "selinux_inode_permission", guard_inode_permission, 0);
 static struct ksu_lsm_hook guard_open_hook =
     KSU_LSM_HOOK_INIT(file_open, "selinux_file_open", guard_file_open, 0);
-static struct ksu_lsm_hook guard_perm_hook =
-    KSU_LSM_HOOK_INIT(file_permission, "selinux_file_permission", guard_file_permission, 0);
-static struct ksu_lsm_hook guard_ioctl_hook =
-    KSU_LSM_HOOK_INIT(file_ioctl, "selinux_file_ioctl", guard_file_ioctl, 0);
 
 static int __nocfi guard_inode_permission(struct inode *inode, int mask)
 {
@@ -102,31 +96,6 @@ static int __nocfi guard_file_open(struct file *file)
     }
     if (guard_open_hook.original)
         return ((int (*)(struct file *))guard_open_hook.original)(file);
-    return 0;
-}
-
-static int __nocfi guard_file_permission(struct file *file, int mask)
-{
-    if (unlikely(block_guard_should_deny()) && file && is_block_device(file_inode(file)) && (mask & MAY_WRITE)) {
-        pr_warn("block_guard: denied block device write by %s uid=%d\n",
-                current->comm, current_uid().val);
-        return -EPERM;
-    }
-    if (guard_perm_hook.original)
-        return ((int (*)(struct file *, int))guard_perm_hook.original)(file, mask);
-    return 0;
-}
-
-static int __nocfi guard_file_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
-{
-    /* 对块设备的 ioctl 一律拒绝（BLKZEROOUT/BLKDISCARD/BLKRRPART 等），避免绕过 write 检查。 */
-    if (unlikely(block_guard_should_deny()) && file && is_block_device(file_inode(file))) {
-        pr_warn("block_guard: denied block device ioctl 0x%x by %s uid=%d\n",
-                cmd, current->comm, current_uid().val);
-        return -EPERM;
-    }
-    if (guard_ioctl_hook.original)
-        return ((int (*)(struct file *, unsigned int, unsigned long))guard_ioctl_hook.original)(file, cmd, arg);
     return 0;
 }
 
@@ -159,24 +128,20 @@ static const struct ksu_feature_handler block_guard_handler = {
 
 void __init ksu_block_guard_init(void)
 {
-    int ret1, ret2, ret3, ret4;
+    int ret1, ret2;
     block_guard_resolve_sids();
     ksu_register_feature_handler(&block_guard_handler);
     ret1 = ksu_lsm_hook(&guard_inode_hook);
     ret2 = ksu_lsm_hook(&guard_open_hook);
-    ret3 = ksu_lsm_hook(&guard_perm_hook);
-    ret4 = ksu_lsm_hook(&guard_ioctl_hook);
-    ksu_block_guard_ready = (ret1 == 0 && ret2 == 0 && ret3 == 0);
-    pr_info("block_guard: hooks inode=%d open=%d perm=%d ioctl=%d ready=%d\n",
-            ret1, ret2, ret3, ret4, ksu_block_guard_ready);
+    ksu_block_guard_ready = (ret1 == 0 && ret2 == 0);
+    pr_info("block_guard: hooks inode=%d open=%d ready=%d\n",
+            ret1, ret2, ksu_block_guard_ready);
 }
 
 void ksu_block_guard_exit(void)
 {
     ksu_block_guard_enabled = false;
     ksu_unregister_feature_handler(KSU_FEATURE_BLOCK_GUARD);
-    ksu_lsm_unhook(&guard_ioctl_hook);
-    ksu_lsm_unhook(&guard_perm_hook);
     ksu_lsm_unhook(&guard_open_hook);
     ksu_lsm_unhook(&guard_inode_hook);
 }
